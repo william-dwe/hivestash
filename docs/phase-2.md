@@ -37,3 +37,15 @@ docker compose exec serve hivestash revoke /state/private.db <client id>
 - Sign-in records (the `state` volume) are not backed up; losing them means signing in again.
 - Sensitive page names are hidden in `[[links]]` and relations, not where a normal page
   writes them as plain text.
+
+## Notes from an agent that cannot connect
+
+An agent that cannot reach the server can leave Markdown files in a folder, each starting with
+`source:` and `sensitivity:` lines and then `---`. The owner imports them:
+
+```sh
+scripts/import-drop.py <folder> <hivestash-db> "<agent name>"
+```
+
+A missing sensitivity counts as sensitive, links are not followed, and files that look like
+they hold a secret are refused. This only adds raw items; pages still have to be written.

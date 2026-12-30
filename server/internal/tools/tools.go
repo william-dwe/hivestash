@@ -132,32 +132,65 @@ func (t tools) search(ctx context.Context, req *mcp.CallToolRequest, a searchArg
 	if !canRead(req) {
 		return nil, nil, errNoRead
 	}
-	words := strings.Fields(a.Query)
-	if len(words) == 0 {
+	if len(strings.Fields(a.Query)) == 0 {
 		return nil, nil, errors.New("give some words to find")
 	}
 	docs, err := t.visible(req)
 	if err != nil {
 		return nil, nil, err
 	}
+	hits, err := Find(ctx, docs, a.Query, func(d vault.Doc) bool {
+		return (a.Domain == "" || d.Domain == a.Domain) && (a.Type == "" || d.Type == a.Type) &&
+			(a.Status == "" || d.Status == a.Status) && (a.Verification == "" || d.Verification == a.Verification) &&
+			!slices.ContainsFunc(a.Labels, func(l string) bool { return !slices.Contains(d.Labels, l) })
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	var out strings.Builder
+	for _, h := range hits {
+		d := h.Doc
+		kind := d.Type + ", " + d.Domain + ", " + d.Verification
+		if d.Inbox {
+			kind = "UNPROCESSED note, not checked by anyone"
+		}
+		fmt.Fprintf(&out, "%s | %s | %s\n%s\n\n", d.ID, d.Title, kind, quoted(h.Snippet))
+	}
+	if out.Len() == 0 {
+		return result("No matches."), nil, nil
+	}
+	return result(out.String()), nil, nil
+}
+
+// Hit is a search result.
+type Hit struct {
+	Doc     vault.Doc
+	Snippet string
+}
+
+// Find returns the best matches for the words among the docs that keep accepts. The
+// caller has already removed what may not be seen.
+func Find(ctx context.Context, docs []vault.Doc, query string, keep func(vault.Doc) bool) ([]Hit, error) {
+	words := strings.Fields(query)
+	if len(words) == 0 {
+		return nil, nil
+	}
 	// ponytail: the index is rebuilt for each search, after hiding; cache it when this is slow.
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	if _, err := db.ExecContext(ctx, "CREATE VIRTUAL TABLE d USING fts5(n UNINDEXED, title, body)"); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	for i, d := range docs {
-		if a.Domain != "" && d.Domain != a.Domain || a.Type != "" && d.Type != a.Type ||
-			a.Status != "" && d.Status != a.Status || a.Verification != "" && d.Verification != a.Verification ||
-			slices.ContainsFunc(a.Labels, func(l string) bool { return !slices.Contains(d.Labels, l) }) {
+		if keep != nil && !keep(d) {
 			continue
 		}
 		if _, err := db.ExecContext(ctx, "INSERT INTO d VALUES(?, ?, ?)", i, d.Title, d.Text); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	// Every word is quoted, so input is never read as query syntax.
@@ -166,27 +199,19 @@ func (t tools) search(ctx context.Context, req *mcp.CallToolRequest, a searchArg
 	}
 	rows, err := db.QueryContext(ctx, "SELECT n, snippet(d, 2, '', '', ' ... ', 24) FROM d WHERE d MATCH ? ORDER BY rank LIMIT 20", strings.Join(words, " "))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer rows.Close()
-	var out strings.Builder
+	var hits []Hit
 	for rows.Next() {
 		var i int
 		var snippet string
 		if err := rows.Scan(&i, &snippet); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		d := docs[i]
-		kind := d.Type + ", " + d.Domain + ", " + d.Verification
-		if d.Inbox {
-			kind = "UNPROCESSED note, not checked by anyone"
-		}
-		fmt.Fprintf(&out, "%s | %s | %s\n%s\n\n", d.ID, d.Title, kind, quoted(snippet))
+		hits = append(hits, Hit{docs[i], snippet})
 	}
-	if out.Len() == 0 {
-		return result("No matches."), nil, rows.Err()
-	}
-	return result(out.String()), nil, rows.Err()
+	return hits, rows.Err()
 }
 
 type readArgs struct {

@@ -5,6 +5,7 @@ import (
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -30,6 +31,24 @@ func HashPassword(password string) (string, error) {
 	key, err := pbkdf2.Key(sha256.New, password, salt, iterations, 32)
 	b := base64.RawStdEncoding.EncodeToString
 	return "pbkdf2-sha256:" + b(salt) + ":" + b(key), err
+}
+
+// PasswordChecker returns a test for the owner password, from the password or its hash.
+func PasswordChecker(password, hash string) (func(string) bool, error) {
+	var err error
+	if hash == "" {
+		if hash, err = HashPassword(password); err != nil {
+			return nil, err
+		}
+	}
+	salt, key, err := parseHash(hash)
+	if err != nil {
+		return nil, err
+	}
+	return func(try string) bool {
+		got, err := pbkdf2.Key(sha256.New, try, salt, iterations, 32)
+		return err == nil && subtle.ConstantTimeCompare(got, key) == 1
+	}, nil
 }
 
 func parseHash(h string) (salt, key []byte, err error) {

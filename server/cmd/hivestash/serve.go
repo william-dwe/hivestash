@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/william-dwe/hivestash/server/internal/committer"
+	"github.com/william-dwe/hivestash/server/internal/panel"
 	"github.com/william-dwe/hivestash/server/internal/signin"
 	"github.com/william-dwe/hivestash/server/internal/tools"
 )
@@ -41,6 +42,7 @@ func serve() error {
 		public := mode == "PUBLIC"
 		handler, err := signin.New(signin.Config{
 			BaseURL: url, Public: public, PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
+			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"),
 			Database: filepath.Join(state, strings.ToLower(mode)+".db"),
 			Tools:    tools.Register(db, saver),
 		})
@@ -58,6 +60,20 @@ func serve() error {
 	}
 	if started == 0 {
 		return errors.New("set HIVESTASH_PRIVATE_URL, HIVESTASH_PUBLIC_URL or both")
+	}
+	// The panel API is for the web container only. Never publish this port.
+	if addr := os.Getenv("HIVESTASH_PANEL_ADDR"); addr != "" {
+		handler, err := panel.New(panel.Config{Dir: db, Database: filepath.Join(state, "private.db"),
+			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"), PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH")})
+		if err != nil {
+			return fmt.Errorf("panel: %w", err)
+		}
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		log.Printf("panel API on %s", l.Addr())
+		go func() { fail <- server(handler).Serve(l) }()
 	}
 	return <-fail
 }

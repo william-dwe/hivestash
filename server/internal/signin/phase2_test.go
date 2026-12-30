@@ -183,7 +183,7 @@ func TestSaveRecallAndHiding(t *testing.T) {
 		t.Error("a revoked token still works:", res.StatusCode)
 	}
 	var list strings.Builder
-	if err := signin.ListAgents(state, &list); err != nil || !strings.Contains(list.String(), readerID) {
+	if err := signin.ListAgents(state, &list); err != nil || strings.Contains(list.String(), readerID) || !strings.Contains(list.String(), trustedID) {
 		t.Error(list.String(), err)
 	}
 

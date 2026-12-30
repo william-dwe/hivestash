@@ -1,0 +1,19 @@
+:root { color-scheme: light dark; --line: #8884; --soft: #8881; --accent: #b7791f; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+header, main { max-width: 52rem; margin: 0 auto; padding: 1rem; }
+header { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid var(--line); }
+nav { display: flex; gap: 1rem; align-items: center; }
+a { color: var(--accent); }
+.brand { font-weight: 700; text-decoration: none; }
+input, button { font: inherit; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .4rem; background: transparent; color: inherit; }
+button { cursor: pointer; }
+button.plain { border: 0; padding: 0; color: var(--accent); }
+.row { display: flex; gap: .5rem; }
+.row input { flex: 1; min-width: 0; }
+ul.list { list-style: none; padding: 0; }
+ul.list li { padding: .75rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.meta { font-size: .85rem; opacity: .7; }
+.badge { font-size: .75rem; border: 1px solid var(--accent); border-radius: 1rem; padding: 0 .5rem; margin-left: .4rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); padding: 1rem; border-radius: .5rem; }
+.error { color: #c53030; }

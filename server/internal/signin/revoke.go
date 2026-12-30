@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"authelia.com/provider/oauth2"
@@ -48,35 +50,56 @@ func openExisting(path string) (*sql.DB, error) {
 	return sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
 }
 
-// ListAgents writes the clients that hold a sign-in recorded in the database.
-func ListAgents(path string, w io.Writer) error {
+// Agent is a client that holds a sign-in.
+type Agent struct {
+	Client string    `json:"client"`
+	Name   string    `json:"name"`
+	Since  time.Time `json:"since"` // its latest sign-in or renewal
+	Scopes []string  `json:"scopes"`
+}
+
+// Agents lists the clients that hold a sign-in recorded in the database.
+func Agents(path string) ([]Agent, error) {
 	db, err := openExisting(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer db.Close()
-	rows, err := db.Query("SELECT op, data FROM ops WHERE op IN ('client', 'refresh') ORDER BY n")
+	rows, err := db.Query(`SELECT op, data, ops.at, COALESCE(r.at, 0) FROM ops
+		LEFT JOIN revoked r ON r.client = json_extract(ops.data, '$.Client')
+		WHERE op IN ('client', 'refresh') ORDER BY n`)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
-	names := map[string]string{}
+	names, found := map[string]string{}, map[string]Agent{}
 	for rows.Next() {
 		var op, data string
+		var at, revoked int64
 		var s stored
-		if err := rows.Scan(&op, &data); err != nil {
-			return err
+		if err := rows.Scan(&op, &data, &at, &revoked); err != nil {
+			return nil, err
 		}
 		if err := json.Unmarshal([]byte(data), &s); err != nil {
-			return err
+			return nil, err
 		}
 		if op == "client" {
 			names[s.ID] = s.Name
-		} else {
-			fmt.Fprintf(w, "%s  %q  %s  %v\n", s.At.Format("2006-01-02 15:04"), names[s.Client], s.Client, s.Granted)
+		} else if s.At.UnixNano() > revoked {
+			found[s.Client] = Agent{s.Client, names[s.Client], time.Unix(at, 0), s.Granted}
 		}
 	}
-	return rows.Err()
+	list := slices.SortedFunc(maps.Values(found), func(a, b Agent) int { return b.Since.Compare(a.Since) })
+	return list, rows.Err()
+}
+
+// ListAgents writes what Agents finds.
+func ListAgents(path string, w io.Writer) error {
+	list, err := Agents(path)
+	for _, a := range list {
+		fmt.Fprintf(w, "%s  %q  %s  %v\n", a.Since.Format("2006-01-02 15:04"), a.Name, a.Client, a.Scopes)
+	}
+	return err
 }
 
 // Revoke ends every sign-in the client has now.

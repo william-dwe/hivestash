@@ -13,6 +13,7 @@ services:
     environment:
       HIVESTASH_PRIVATE_ADDR: 0.0.0.0:8795
       HIVESTASH_PUBLIC_ADDR: 0.0.0.0:8796
+      HIVESTASH_PANEL_ADDR: 0.0.0.0:8797   # for web only; never publish
     ports:
       - 127.0.0.1:${HIVESTASH_PRIVATE_PORT:-8795}:8795
       - 127.0.0.1:${HIVESTASH_PUBLIC_PORT:-8796}:8796
@@ -20,6 +21,17 @@ services:
       - ./:/data:ro
       - state:/state
       - socket:/run/hivestash
+  web:
+    image: ${HIVESTASH_WEB_IMAGE:-hivestash-web:dev}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      HIVESTASH_PANEL_URL: http://serve:8797
+    ports:
+      - 127.0.0.1:${HIVESTASH_WEB_PORT:-3300}:3000
   committer:
     image: ${HIVESTASH_IMAGE:-hivestash:dev}
     command: committer
