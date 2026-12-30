@@ -1,4 +1,4 @@
-package signin_test
+package server_test
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/william-dwe/hivestash/server/internal/signin"
+	"github.com/william-dwe/hivestash/server/internal/server"
 )
 
 const password = "correct horse battery"
@@ -29,11 +29,11 @@ var (
 	noFollow = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 )
 
-func start(t *testing.T, c signin.Config) string {
+func start(t *testing.T, c server.Config) string {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
 	c.BaseURL, c.Password = "http://"+srv.Listener.Addr().String(), password
-	h, err := signin.New(c)
+	h, err := server.NewRouter(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,14 +146,14 @@ func signIn(t *testing.T, base, client, redirect string) {
 }
 
 func TestRegisteredClient(t *testing.T) {
-	base := start(t, signin.Config{})
+	base := start(t, server.Config{})
 	for _, redirect := range []string{"http://127.0.0.1:4567/callback", "http://localhost:4567/callback", "https://agent.example/cb"} {
 		signIn(t, base, register(t, base, redirect), redirect)
 	}
 }
 
 func TestManualClient(t *testing.T) {
-	base := start(t, signin.Config{ClientID: "by-hand", ClientRedirect: "https://agent.example/cb"})
+	base := start(t, server.Config{ClientID: "by-hand", ClientRedirect: "https://agent.example/cb"})
 	signIn(t, base, "by-hand", "https://agent.example/cb")
 }
 
@@ -169,10 +169,10 @@ func TestMetadataDocumentClient(t *testing.T) {
 	id = doc.URL + "/client.json"
 	fetch := retryablehttp.NewClient()
 	fetch.HTTPClient, fetch.RetryMax, fetch.Logger = doc.Client(), 0, nil
-	signIn(t, start(t, signin.Config{MetadataClient: fetch}), id, "https://agent.example/cb")
+	signIn(t, start(t, server.Config{MetadataClient: fetch}), id, "https://agent.example/cb")
 
 	// The real fetcher must refuse a document on a private address.
-	base := start(t, signin.Config{})
+	base := start(t, server.Config{})
 	if _, got := approve(t, base, query(base, id, "https://agent.example/cb"), password); got.Get("code") != "" {
 		t.Fatal("fetched a metadata document from loopback")
 	}
@@ -193,7 +193,7 @@ func TestNativeMetadataDocument(t *testing.T) {
 	id = doc.URL
 	fetch := retryablehttp.NewClient()
 	fetch.HTTPClient, fetch.RetryMax, fetch.Logger = doc.Client(), 0, nil
-	base := start(t, signin.Config{MetadataClient: fetch})
+	base := start(t, server.Config{MetadataClient: fetch})
 
 	redirects = []string{"http://localhost/callback", "http://127.0.0.1/callback"}
 	signIn(t, base, id+"/native.json", "http://localhost:55457/callback")
@@ -207,7 +207,7 @@ func TestNativeMetadataDocument(t *testing.T) {
 }
 
 func TestRefusals(t *testing.T) {
-	base := start(t, signin.Config{})
+	base := start(t, server.Config{})
 	redirect := "https://agent.example/cb"
 	client := register(t, base, redirect)
 	for name, change := range map[string]func(url.Values){

@@ -1,4 +1,4 @@
-package panel_test
+package server_test
 
 import (
 	"encoding/json"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/william-dwe/hivestash/server/internal/panel"
+	"github.com/william-dwe/hivestash/server/internal/server"
 	"github.com/william-dwe/hivestash/templates"
 )
 
@@ -22,7 +22,7 @@ func TestPanelNeedsTheOwner(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(db, "wiki/projects/ledger.md"), []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h, err := panel.New(panel.Config{Dir: db, Password: "correct horse battery"})
+	h, err := server.NewPanelRouter(server.PanelConfig{Dir: db, Password: "correct horse battery"})
 	if err != nil {
 		t.Fatal(err)
 	}

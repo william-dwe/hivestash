@@ -10,8 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/william-dwe/hivestash/server/internal/repository"
 	"github.com/william-dwe/hivestash/server/internal/secrets"
-	"github.com/william-dwe/hivestash/server/internal/signin"
+	"github.com/william-dwe/hivestash/server/internal/server"
 	"github.com/william-dwe/hivestash/server/internal/vault"
 	"github.com/william-dwe/hivestash/templates"
 )
@@ -44,15 +45,15 @@ func run(args []string) error {
 	cmd, args := args[0], args[1:]
 	switch {
 	case cmd == "serve" && len(args) == 0:
-		return serve()
+		return server.Serve()
 	case cmd == "committer" && len(args) == 0:
-		return commit()
+		return server.Commit()
 	case cmd == "hash-password" && len(args) == 0:
 		return hashPassword()
 	case cmd == "agents" && len(args) == 1:
-		return signin.ListAgents(args[0], os.Stdout)
+		return listAgents(args[0])
 	case cmd == "revoke" && len(args) == 2:
-		return signin.Revoke(args[0], args[1])
+		return repository.Revoke(args[0], args[1])
 	case cmd == "id" && len(args) == 0:
 		fmt.Println(vault.NewID(time.Now()))
 		return nil
