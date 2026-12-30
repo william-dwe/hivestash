@@ -1,21 +1,23 @@
-package signin
+package repository
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
-	"io"
+	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"authelia.com/provider/oauth2"
+
+	"github.com/william-dwe/hivestash/server/internal/entity"
 )
 
 // Revoking writes a time. Every token made for that client up to then stops working,
 // in a running server too, while the owner can still approve the client again.
 
-func (j *journal) checkRevoked(req oauth2.Requester, err error) (oauth2.Requester, error) {
+func (j *SessionRepository) checkRevoked(req oauth2.Requester, err error) (oauth2.Requester, error) {
 	if req == nil {
 		return req, err
 	}
@@ -33,11 +35,11 @@ func (j *journal) checkRevoked(req oauth2.Requester, err error) (oauth2.Requeste
 	}
 }
 
-func (j *journal) GetAccessTokenSession(ctx context.Context, sig string, s oauth2.Session) (oauth2.Requester, error) {
+func (j *SessionRepository) GetAccessTokenSession(ctx context.Context, sig string, s oauth2.Session) (oauth2.Requester, error) {
 	return j.checkRevoked(j.MemoryStore.GetAccessTokenSession(ctx, sig, s))
 }
 
-func (j *journal) GetRefreshTokenSession(ctx context.Context, sig string, s oauth2.Session) (oauth2.Requester, error) {
+func (j *SessionRepository) GetRefreshTokenSession(ctx context.Context, sig string, s oauth2.Session) (oauth2.Requester, error) {
 	return j.checkRevoked(j.MemoryStore.GetRefreshTokenSession(ctx, sig, s))
 }
 
@@ -48,35 +50,39 @@ func openExisting(path string) (*sql.DB, error) {
 	return sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
 }
 
-// ListAgents writes the clients that hold a sign-in recorded in the database.
-func ListAgents(path string, w io.Writer) error {
+// Agents lists the clients that hold a sign-in recorded in the database at path.
+func Agents(path string) ([]entity.Agent, error) {
 	db, err := openExisting(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer db.Close()
-	rows, err := db.Query("SELECT op, data FROM ops WHERE op IN ('client', 'refresh') ORDER BY n")
+	rows, err := db.Query(`SELECT op, data, ops.at, COALESCE(r.at, 0) FROM ops
+		LEFT JOIN revoked r ON r.client = json_extract(ops.data, '$.Client')
+		WHERE op IN ('client', 'refresh') ORDER BY n`)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
-	names := map[string]string{}
+	names, found := map[string]string{}, map[string]entity.Agent{}
 	for rows.Next() {
 		var op, data string
+		var at, revoked int64
 		var s stored
-		if err := rows.Scan(&op, &data); err != nil {
-			return err
+		if err := rows.Scan(&op, &data, &at, &revoked); err != nil {
+			return nil, err
 		}
 		if err := json.Unmarshal([]byte(data), &s); err != nil {
-			return err
+			return nil, err
 		}
 		if op == "client" {
 			names[s.ID] = s.Name
-		} else {
-			fmt.Fprintf(w, "%s  %q  %s  %v\n", s.At.Format("2006-01-02 15:04"), names[s.Client], s.Client, s.Granted)
+		} else if s.At.UnixNano() > revoked {
+			found[s.Client] = entity.Agent{Client: s.Client, Name: names[s.Client], Since: time.Unix(at, 0), Scopes: s.Granted}
 		}
 	}
-	return rows.Err()
+	list := slices.SortedFunc(maps.Values(found), func(a, b entity.Agent) int { return b.Since.Compare(a.Since) })
+	return list, rows.Err()
 }
 
 // Revoke ends every sign-in the client has now.

@@ -1,0 +1,21 @@
+// Package errorlist holds the errors the layers pass between each other. Their text
+// is shown to clients, so it says no more than the client may know.
+package errorlist
+
+import "errors"
+
+var (
+	// ErrRefused marks a note that must not be saved.
+	ErrRefused = errors.New("refused")
+
+	ErrCannotRead    = errors.New("this connection may only save notes")
+	ErrCannotSave    = errors.New("this connection may not save notes")
+	ErrEmptyQuery    = errors.New("give some words to find")
+	ErrNoSuchPage    = errors.New("no such page") // hidden and missing look the same
+	ErrNoSuchSection = errors.New("no such section")
+	ErrKnowledgeBase = errors.New("the knowledge base cannot be read")
+	ErrNoCommitter   = errors.New("the committer is not reachable")
+
+	ErrWrongPassword = errors.New("wrong password")
+	ErrLocked        = errors.New("too many failed attempts")
+)

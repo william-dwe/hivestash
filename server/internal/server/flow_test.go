@@ -1,4 +1,4 @@
-package signin_test
+package server_test
 
 import (
 	"context"
@@ -9,14 +9,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/william-dwe/hivestash/server/internal/committer"
-	"github.com/william-dwe/hivestash/server/internal/signin"
-	"github.com/william-dwe/hivestash/server/internal/tools"
+	"github.com/william-dwe/hivestash/server/internal/entity"
+	"github.com/william-dwe/hivestash/server/internal/repository"
+	"github.com/william-dwe/hivestash/server/internal/server"
 	"github.com/william-dwe/hivestash/server/internal/vault"
 	"github.com/william-dwe/hivestash/templates"
 )
@@ -81,15 +82,15 @@ func TestSaveRecallAndHiding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer := &http.Server{Handler: (&committer.Committer{Dir: db}).Handler()}
+	writer := &http.Server{Handler: server.NewCommitterRouter(db, false, "")}
 	go writer.Serve(l)
 	defer writer.Close()
 
 	state := filepath.Join(t.TempDir(), "signin.db")
-	config := signin.Config{Database: state, Tools: tools.Register(db, committer.Client{Socket: socket})}
+	config := server.Config{Database: state, Tools: server.Tools(db, socket)}
 	srv := httptest.NewUnstartedServer(nil)
 	config.BaseURL, config.Password = "http://"+srv.Listener.Addr().String(), password
-	first, err := signin.New(config)
+	first, err := server.NewRouter(config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +169,7 @@ func TestSaveRecallAndHiding(t *testing.T) {
 
 	// the owner revokes one agent; the others keep working
 	readerID, victim := agent(t, base, "capture", false)
-	if err := signin.Revoke(state, readerID); err != nil {
+	if err := repository.Revoke(state, readerID); err != nil {
 		t.Fatal(err)
 	}
 	if status, _ := token(t, base, url.Values{"grant_type": {"refresh_token"}, "client_id": {readerID}, "refresh_token": {victim["refresh_token"].(string)}}); status == 200 {
@@ -182,13 +183,16 @@ func TestSaveRecallAndHiding(t *testing.T) {
 	if res.StatusCode != 401 {
 		t.Error("a revoked token still works:", res.StatusCode)
 	}
-	var list strings.Builder
-	if err := signin.ListAgents(state, &list); err != nil || !strings.Contains(list.String(), readerID) {
-		t.Error(list.String(), err)
+	list, err := repository.Agents(state)
+	listed := func(id string) bool {
+		return slices.ContainsFunc(list, func(a entity.Agent) bool { return a.Client == id })
+	}
+	if err != nil || listed(readerID) || !listed(trustedID) {
+		t.Error(list, err)
 	}
 
 	// restart: tokens and refresh tokens survive
-	if current, err = signin.New(config); err != nil {
+	if current, err = server.NewRouter(config); err != nil {
 		t.Fatal(err)
 	}
 	if out, ok := call(t, base, trusted, "search", map[string]any{"query": "lighthouse"}); !ok {
@@ -198,7 +202,7 @@ func TestSaveRecallAndHiding(t *testing.T) {
 	if status, out := token(t, base, renew); status != 200 {
 		t.Fatal("refresh after restart:", status, out)
 	}
-	if current, err = signin.New(config); err != nil {
+	if current, err = server.NewRouter(config); err != nil {
 		t.Fatal(err)
 	}
 	if status, _ := token(t, base, renew); status == 200 {
@@ -207,7 +211,7 @@ func TestSaveRecallAndHiding(t *testing.T) {
 }
 
 func TestPublicNeedsHTTPS(t *testing.T) {
-	if _, err := signin.New(signin.Config{BaseURL: "http://127.0.0.1:1", Password: password, Public: true}); err == nil {
+	if _, err := server.NewRouter(server.Config{BaseURL: "http://127.0.0.1:1", Password: password, Public: true}); err == nil {
 		t.Fatal("public mode started without https")
 	}
 }

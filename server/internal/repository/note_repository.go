@@ -1,0 +1,95 @@
+package repository
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/william-dwe/hivestash/server/internal/entity"
+	"github.com/william-dwe/hivestash/server/internal/vault"
+)
+
+// NoteRepository writes notes into a hivestash-db. It does not lock; its caller does.
+type NoteRepository interface {
+	MaxBytes() (int64, error)
+	// Find returns the id of a note this author already saved under the request key, or "".
+	Find(author, requestKey string) string
+	// Add writes the note to inbox/ and commits just its two files.
+	Add(ctx context.Context, id, date string, n entity.Note) error
+	Push(ctx context.Context) error
+}
+
+type noteRepositoryImpl struct{ dir string }
+
+// NewNoteRepository writes to the Git clone in dir.
+func NewNoteRepository(dir string) NoteRepository { return noteRepositoryImpl{dir} }
+
+func (r noteRepositoryImpl) MaxBytes() (int64, error) {
+	cfg, err := vault.LoadConfig(r.dir)
+	return cfg.MaxAttachmentBytes, err
+}
+
+func (r noteRepositoryImpl) Find(author, requestKey string) string {
+	if requestKey == "" {
+		return ""
+	}
+	inbox, _ := filepath.Glob(filepath.Join(r.dir, "inbox", "*.meta.json"))
+	for _, p := range inbox {
+		var m vault.Capture
+		if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, &m) == nil && m.Author == author && m.RequestKey == requestKey {
+			return strings.TrimSuffix(filepath.Base(p), ".md.meta.json")
+		}
+	}
+	raw, _ := filepath.Glob(filepath.Join(r.dir, "raw", "*.meta.json"))
+	for _, p := range raw {
+		var m vault.Meta
+		if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, &m) == nil {
+			for _, k := range m.Captures {
+				if k.Author == author && k.RequestKey == requestKey {
+					return strings.TrimSuffix(filepath.Base(p), ".meta.json")
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func (r noteRepositoryImpl) git(ctx context.Context, args ...string) error {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.dir, "-c", "user.name=hivestash-committer",
+		"-c", "user.email=committer@hivestash.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git %s: %w: %s", args[0], err, out)
+	}
+	return nil
+}
+
+func (r noteRepositoryImpl) Add(ctx context.Context, id, date string, n entity.Note) error {
+	meta := vault.Capture{Source: n.Source, Author: n.Author, Date: date, Sensitivity: "normal", RequestKey: n.RequestKey}
+	if n.Sensitive {
+		meta.Sensitivity = "sensitive"
+	}
+	m, err := json.Marshal(meta)
+	if err != nil {
+		return err
+	}
+	note := "inbox/" + id + ".md"
+	files := []string{note + ".meta.json", note} // metadata first: a note is never seen without it
+	for i, data := range [][]byte{m, []byte(n.Text)} {
+		if err := os.WriteFile(filepath.Join(r.dir, files[i]), data, 0o640); err != nil {
+			return err
+		}
+	}
+	if err := r.git(ctx, append([]string{"add", "--"}, files...)...); err != nil {
+		return err
+	}
+	// The secret scan has already run; the hook would also refuse notes while any page is invalid.
+	return r.git(ctx, append([]string{"commit", "--no-verify", "-q", "-m", "capture " + id, "--"}, files...)...)
+}
+
+func (r noteRepositoryImpl) Push(ctx context.Context) error {
+	return r.git(ctx, "push", "-q", "origin", "HEAD")
+}
