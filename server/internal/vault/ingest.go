@@ -42,6 +42,21 @@ func Add(dir, file string, c Capture) (string, error) {
 	if info.Size() > cfg.MaxAttachmentBytes {
 		return "", errors.New("larger than max_attachment_bytes")
 	}
+	sidecar := abs + metaSuffix
+	if b, err := os.ReadFile(sidecar); err == nil {
+		var saved Capture
+		if err := json.Unmarshal(b, &saved); err != nil {
+			return "", fmt.Errorf("%s: %w", sidecar, err)
+		}
+		if saved.Sensitivity != "normal" {
+			c.Sensitivity = saved.Sensitivity
+		} else if c.Sensitivity == "" {
+			c.Sensitivity = saved.Sensitivity
+		}
+		c.Source, c.Author, c.Date, c.RequestKey = saved.Source, saved.Author, saved.Date, saved.RequestKey
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
 	if c.Sensitivity != "normal" { // a missing or unknown value counts as sensitive
 		c.Sensitivity = "sensitive"
 	}
@@ -95,6 +110,9 @@ func Add(dir, file string, c Capture) (string, error) {
 		return "", err
 	}
 	if err := os.WriteFile(metaPath, append(out, '\n'), 0o600); err != nil {
+		return "", err
+	}
+	if err := os.Remove(sidecar); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
 	return id, os.Remove(abs)

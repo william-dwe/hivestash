@@ -23,12 +23,16 @@ var rules = []struct {
 	{"assigned secret", regexp.MustCompile(`(?i)(password|passwd|secret|token|api[_-]?key)["']?\s*[:=]\s*["']?[^\s"'<>$\{]{8,}`)},
 }
 
+// codeCall is an assignment from a function call, such as Password: os.Getenv(...).
+var codeCall = regexp.MustCompile(`[:=]\s*[A-Za-z_]\w*(\.[A-Za-z_]\w*)+\(`)
+
 // Scan returns one finding per matching rule and line.
 func Scan(data []byte) []string {
 	var out []string
 	for i, line := range strings.Split(string(data), "\n") {
 		for _, r := range rules {
-			if r.re.MatchString(line) {
+			m := r.re.FindString(line)
+			if m != "" && !(r.name == "assigned secret" && codeCall.MatchString(line)) {
 				out = append(out, fmt.Sprintf("line %d: possible %s", i+1, r.name))
 			}
 		}

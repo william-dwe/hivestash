@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/william-dwe/hivestash/server/internal/secrets"
+	"github.com/william-dwe/hivestash/server/internal/signin"
 	"github.com/william-dwe/hivestash/server/internal/vault"
 	"github.com/william-dwe/hivestash/templates"
 )
@@ -21,6 +22,11 @@ const usage = `usage:
   hivestash id                           new page id
   hivestash validate <db>
   hivestash index <db>                   regenerate index.md
+  hivestash serve                        MCP tools and sign-in (settings from the environment)
+  hivestash committer                    the only writer of a hivestash-db
+  hivestash hash-password                hash the owner password read from stdin
+  hivestash agents <sign-in db>          list sign-ins
+  hivestash revoke <sign-in db> <client> sign an agent out
   hivestash scan <file>...               look for secrets
   hivestash pre-commit [-code]           check staged changes; -code scans for secrets only`
 
@@ -37,6 +43,16 @@ func run(args []string) error {
 	}
 	cmd, args := args[0], args[1:]
 	switch {
+	case cmd == "serve" && len(args) == 0:
+		return serve()
+	case cmd == "committer" && len(args) == 0:
+		return commit()
+	case cmd == "hash-password" && len(args) == 0:
+		return hashPassword()
+	case cmd == "agents" && len(args) == 1:
+		return signin.ListAgents(args[0], os.Stdout)
+	case cmd == "revoke" && len(args) == 2:
+		return signin.Revoke(args[0], args[1])
 	case cmd == "id" && len(args) == 0:
 		fmt.Println(vault.NewID(time.Now()))
 		return nil

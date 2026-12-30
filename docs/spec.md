@@ -317,7 +317,7 @@ Four containers run from the same image:
 
 **Dependencies:**
 
-- Pin exact versions and keep a reviewed copy of all dependencies in the repository.
+- Pin exact versions with checksums, and review dependency updates in pull requests.
 - Wait about a week before taking routine updates. Take security fixes at once, after review.
 - Do not move the sign-in library past 0.4.8 until its new web-request dependency, `go-resilient/resilient`, has been reviewed. A passkey library also needs my approval first. The leading candidate, go-webauthn, would add 9 modules.
 - The committer image also needs git-remote-gcrypt and GnuPG. Pin their versions. Test a push and a restore in phase 1 before storing real notes.
