@@ -1,0 +1,2 @@
+#!/bin/sh
+exec go run ./server/cmd/hivestash pre-commit -code

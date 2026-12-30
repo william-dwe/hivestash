@@ -1,0 +1,66 @@
+// Package templates holds the generic files a new hivestash-db starts with.
+package templates
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+)
+
+//go:embed AGENTS.md
+var agents string
+
+var domainRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// Init creates the hivestash-db layout in dir. It never overwrites a file.
+func Init(dir string, domains []string) error {
+	if len(domains) == 0 {
+		return errors.New("give at least one domain with -domains")
+	}
+	folders := []string{"inbox", "raw", "skills", "wiki"}
+	for _, d := range domains {
+		if !domainRe.MatchString(d) {
+			return errors.New("domains are lowercase letters, digits and hyphens")
+		}
+		folders = append(folders, "wiki/"+d)
+	}
+	config, err := json.MarshalIndent(map[string]any{
+		"domains": domains, "access_mode": "private", "blocklist": []string{}, "hosts": []string{},
+		"max_attachment_bytes": 5 << 20,
+	}, "", "  ")
+	if err != nil {
+		return err
+	}
+	files := map[string]string{
+		"config":       string(config) + "\n",
+		"AGENTS.md":    agents,
+		"index.md":     "# Index\n",
+		"log.md":       "# Log\n",
+		"conflicts.md": "# Conflicts\n\n## Open\n\n## Resolved\n\n## Dismissed\n",
+		".gitignore":   ".env\n.env.*\n",
+	}
+	for _, f := range folders {
+		if err := os.MkdirAll(filepath.Join(dir, f), 0o700); err != nil {
+			return err
+		}
+		files[f+"/.gitkeep"] = ""
+	}
+	for name, content := range files {
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		_, werr := f.WriteString(content)
+		if err := errors.Join(werr, f.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
+}

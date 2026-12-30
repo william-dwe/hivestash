@@ -1,0 +1,10 @@
+{
+  "access_mode": "private",
+  "blocklist": [],
+  "domains": [
+    "projects",
+    "life"
+  ],
+  "hosts": [],
+  "max_attachment_bytes": 5242880
+}

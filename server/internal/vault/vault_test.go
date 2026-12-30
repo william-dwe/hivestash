@@ -1,0 +1,164 @@
+package vault_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/william-dwe/hivestash/server/internal/vault"
+	"github.com/william-dwe/hivestash/templates"
+)
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	must(t, os.WriteFile(path, []byte(content), 0o600))
+}
+
+func newDB(t *testing.T) string {
+	dir := t.TempDir()
+	must(t, templates.Init(dir, []string{"projects", "life"}))
+	return dir
+}
+
+func add(t *testing.T, dir, text, sensitivity string) string {
+	t.Helper()
+	p := filepath.Join(dir, "inbox", "note.md")
+	write(t, p, text)
+	id, err := vault.Add(dir, p, vault.Capture{Source: "chat", Author: "agent", Sensitivity: sensitivity})
+	must(t, err)
+	return id
+}
+
+func page(id string) string {
+	return `---
+id: ` + vault.NewID(time.Now()) + `
+title: Example
+type: concept
+domain: projects
+verification_status: unverified
+visibility: private
+sensitivity: normal
+updated: 2026-01-31
+sources: [` + id + `]
+labels: [backup]
+aliases:
+  - sample
+relations: {}
+---
+A claim. [src:` + id[:16] + `]
+`
+}
+
+func errs(t *testing.T, dir string) string {
+	t.Helper()
+	r, err := vault.Validate(dir)
+	must(t, err)
+	return strings.Join(r.Errors, "\n")
+}
+
+func TestValidPageAndIndex(t *testing.T) {
+	dir := newDB(t)
+	write(t, filepath.Join(dir, "wiki/projects/example.md"), page(add(t, dir, "note", "normal")))
+	if e := errs(t, dir); e != "" {
+		t.Fatal(e)
+	}
+	must(t, vault.Index(dir))
+	b, err := os.ReadFile(filepath.Join(dir, "index.md"))
+	must(t, err)
+	if !strings.Contains(string(b), "[Example](wiki/projects/example.md)") {
+		t.Fatal(string(b))
+	}
+}
+
+func TestRejects(t *testing.T) {
+	cases := map[string]struct{ old, new, want string }{
+		"type":        {"type: concept", "type: idea", "is not one of"},
+		"field":       {"title: Example", "title: Example\nmood: good", "unknown field"},
+		"relation":    {"relations: {}", "relations:\n  likes: [x]", "unknown relation"},
+		"domain":      {"domain: projects", "domain: work", "is not one of"},
+		"folder":      {"domain: projects", "domain: life", "belongs under"},
+		"label":       {"[backup]", "[Backup]", "not lowercase"},
+		"verified":    {"status: unverified", "status: verified", "needs verified_at"},
+		"public":      {"visibility: private\nsensitivity: normal", "visibility: public\nsensitivity: sensitive", "cannot be public"},
+		"citation":    {"A claim. [src:", "A claim. [src:0000000000000000] [src:", "matches 0 raw items"},
+		"no citation": {"A claim. [src:", "A claim. [ref:", "no [src:"},
+		"superseded":  {"A claim.", "~~old~~ A claim.", "struck-out claim"},
+		"repeated":    {"title: Example", "title: Example\ntitle: Other", "repeated field"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := newDB(t)
+			text := page(add(t, dir, "note", "normal"))
+			changed := strings.Replace(text, c.old, c.new, 1)
+			if changed == text {
+				t.Fatal("case changed nothing")
+			}
+			write(t, filepath.Join(dir, "wiki/projects/example.md"), changed)
+			if e := errs(t, dir); !strings.Contains(e, c.want) {
+				t.Fatalf("want %q, got %q", c.want, e)
+			}
+		})
+	}
+}
+
+func TestDuplicateIDAndSensitiveSource(t *testing.T) {
+	dir := newDB(t)
+	text := page(add(t, dir, "private note", "")) // missing sensitivity counts as sensitive
+	write(t, filepath.Join(dir, "wiki/projects/a.md"), text)
+	write(t, filepath.Join(dir, "wiki/projects/b.md"), text)
+	e := errs(t, dir)
+	for _, want := range []string{"duplicate id", "must be sensitive"} {
+		if !strings.Contains(e, want) {
+			t.Fatalf("want %q, got %q", want, e)
+		}
+	}
+}
+
+func TestRawCapture(t *testing.T) {
+	dir := newDB(t)
+	id := add(t, dir, "same text", "normal")
+	if again := add(t, dir, "same text", "sensitive"); again != id {
+		t.Fatal("same content must keep its id")
+	}
+	write(t, filepath.Join(dir, "raw", id+".md"), "edited")
+	if e := errs(t, dir); !strings.Contains(e, "never edited") {
+		t.Fatal(e)
+	}
+}
+
+func TestAddRefuses(t *testing.T) {
+	dir := newDB(t)
+	c := vault.Capture{Source: "chat", Author: "agent"}
+	secret := filepath.Join(dir, "inbox", "s.md")
+	write(t, secret, "key AKIA"+strings.Repeat("A", 16))
+	if _, err := vault.Add(dir, secret, c); err == nil || strings.Contains(err.Error(), "AAAA") {
+		t.Fatalf("want a refusal that hides the value, got %v", err)
+	}
+	outside := filepath.Join(t.TempDir(), "x.md")
+	write(t, outside, "x")
+	if _, err := vault.Add(dir, outside, c); err == nil {
+		t.Fatal("added a file from outside inbox/")
+	}
+	link := filepath.Join(dir, "inbox", "link.md")
+	must(t, os.Symlink(outside, link))
+	if _, err := vault.Add(dir, link, c); err == nil {
+		t.Fatal("followed a symlink")
+	}
+}
+
+func TestNewID(t *testing.T) {
+	a := vault.NewID(time.UnixMilli(1))
+	b := vault.NewID(time.UnixMilli(2))
+	if len(a) != 26 || a[:10] != "0000000001" || a >= b {
+		t.Fatal(a, b)
+	}
+}
