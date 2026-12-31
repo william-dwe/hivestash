@@ -31,7 +31,7 @@ type AdminPanelUsecase interface {
 
 type adminPanelUsecaseImpl struct {
 	owner     OwnerUsecase
-	knowledge repository.KnowledgeDBReader
+	knowledge repository.HivestashDBReader
 	search    repository.SearchIndexRepository
 	agents    repository.AgentRepository
 
@@ -42,7 +42,7 @@ type adminPanelUsecaseImpl struct {
 // AdminPanelUsecaseConfig wires a AdminPanelUsecase.
 type AdminPanelUsecaseConfig struct {
 	OwnerUsecase          OwnerUsecase
-	KnowledgeDBReader     repository.KnowledgeDBReader
+	HivestashDBReader     repository.HivestashDBReader
 	SearchIndexRepository repository.SearchIndexRepository
 	AgentRepository       repository.AgentRepository
 }
@@ -50,7 +50,7 @@ type AdminPanelUsecaseConfig struct {
 // NewAdminPanelUsecase returns the usecase. Sessions live in memory, so a restart signs
 // the owner out.
 func NewAdminPanelUsecase(c AdminPanelUsecaseConfig) AdminPanelUsecase {
-	return &adminPanelUsecaseImpl{owner: c.OwnerUsecase, knowledge: c.KnowledgeDBReader, search: c.SearchIndexRepository,
+	return &adminPanelUsecaseImpl{owner: c.OwnerUsecase, knowledge: c.HivestashDBReader, search: c.SearchIndexRepository,
 		agents: c.AgentRepository, sessions: map[string]time.Time{}}
 }
 
