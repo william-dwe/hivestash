@@ -1,5 +1,5 @@
-// Package hivestashdb serves the requests that change hivestash-db. The committer process runs it.
-package hivestashdb
+// Package socket serves what arrives on the committer's Unix socket.
+package socket
 
 import (
 	"encoding/json"

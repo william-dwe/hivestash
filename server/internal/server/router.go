@@ -10,9 +10,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/william-dwe/hivestash/server/internal/handler/hivestashdb"
 	"github.com/william-dwe/hivestash/server/internal/handler/mcptool"
 	"github.com/william-dwe/hivestash/server/internal/handler/oauth"
+	"github.com/william-dwe/hivestash/server/internal/handler/socket"
 	"github.com/william-dwe/hivestash/server/internal/middleware"
 	"github.com/william-dwe/hivestash/server/internal/repository"
 	"github.com/william-dwe/hivestash/server/internal/usecase"
@@ -122,7 +122,7 @@ func NewRouter(c Config) (http.Handler, error) {
 
 // NewCommitterRouter builds the committer's handler for the clone in dir.
 func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
-	h := hivestashdb.NewCommitHandler(usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{
+	h := socket.NewCommitHandler(usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{
 		NoteRepository:  repository.NewNoteRepository(dir),
 		AlertRepository: repository.NewAlertRepository(alertURL),
 		Push:            push,

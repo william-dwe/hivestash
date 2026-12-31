@@ -20,12 +20,12 @@ layer that matches its job.
   the CLI, `repository` and `usecase`.
 - The router is the standard library's, so there is no web framework dependency.
 
-Handlers are grouped by who is calling, and each file is named for the object it handles:
+Handlers are grouped by where the request comes from, and each file is named for the object it handles:
 
 | Folder in `handler` | Serves |
 |---|---|
 | `mcptool` | agents calling tools |
 | `oauth` | sign-in |
-| `hivestashdb` | changes to `hivestash-db`, run by the committer process |
+| `socket` | the main server, over the committer's Unix socket |
 
 `server/internal/architecture_test.go` fails when a layer imports what it should not.
