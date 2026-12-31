@@ -1,4 +1,5 @@
-package repository
+// Package client calls other programs: the committer and the alert address.
+package client
 
 import (
 	"bytes"
@@ -15,19 +16,19 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/errorlist"
 )
 
-// CommitterRepository hands notes to the committer over its Unix socket.
-type CommitterRepository interface {
+// CommitterClient hands notes to the committer over its Unix socket.
+type CommitterClient interface {
 	Save(ctx context.Context, sub entity.Submission) (string, error)
 }
 
-type committerRepositoryImpl struct{ socket string }
+type committerClientImpl struct{ socket string }
 
-// NewCommitterRepository talks to the committer listening on socket.
-func NewCommitterRepository(socket string) CommitterRepository {
-	return committerRepositoryImpl{socket}
+// NewCommitterClient talks to the committer listening on socket.
+func NewCommitterClient(socket string) CommitterClient {
+	return committerClientImpl{socket}
 }
 
-func (r committerRepositoryImpl) Save(ctx context.Context, sub entity.Submission) (string, error) {
+func (r committerClientImpl) Save(ctx context.Context, sub entity.Submission) (string, error) {
 	body, err := json.Marshal(sub)
 	if err != nil {
 		return "", err

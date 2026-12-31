@@ -1,8 +1,11 @@
+// Package repository is where data is kept: a hivestash-db, the search index and the
+// sign-in records.
 package repository
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,8 +16,29 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/vault"
 )
 
-// NoteRepository writes notes into a hivestash-db. It does not lock; its caller does.
-type NoteRepository interface {
+// KnowledgeDBReader reads a hivestash-db.
+type KnowledgeDBReader interface {
+	Docs() ([]entity.Document, error)
+	OwnRules() (string, error) // the owner's AGENTS.md, or ""
+}
+
+type knowledgeDBReaderImpl struct{ dir string }
+
+// NewKnowledgeDBReader reads the clone in dir.
+func NewKnowledgeDBReader(dir string) KnowledgeDBReader { return knowledgeDBReaderImpl{dir} }
+
+func (r knowledgeDBReaderImpl) Docs() ([]entity.Document, error) { return vault.Docs(r.dir) }
+
+func (r knowledgeDBReaderImpl) OwnRules() (string, error) {
+	b, err := os.ReadFile(filepath.Join(r.dir, "AGENTS.md"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return string(b), err
+}
+
+// KnowledgeDBWriter writes notes into a hivestash-db. It does not lock; its caller does.
+type KnowledgeDBWriter interface {
 	MaxBytes() (int64, error)
 	// Find returns the id of a note this author already saved under the request key, or "".
 	Find(author, requestKey string) string
@@ -23,17 +47,17 @@ type NoteRepository interface {
 	Push(ctx context.Context) error
 }
 
-type noteRepositoryImpl struct{ dir string }
+type knowledgeDBWriterImpl struct{ dir string }
 
-// NewNoteRepository writes to the Git clone in dir.
-func NewNoteRepository(dir string) NoteRepository { return noteRepositoryImpl{dir} }
+// NewKnowledgeDBWriter writes to the Git clone in dir.
+func NewKnowledgeDBWriter(dir string) KnowledgeDBWriter { return knowledgeDBWriterImpl{dir} }
 
-func (r noteRepositoryImpl) MaxBytes() (int64, error) {
+func (r knowledgeDBWriterImpl) MaxBytes() (int64, error) {
 	cfg, err := vault.LoadConfig(r.dir)
 	return cfg.MaxAttachmentBytes, err
 }
 
-func (r noteRepositoryImpl) Find(author, requestKey string) string {
+func (r knowledgeDBWriterImpl) Find(author, requestKey string) string {
 	if requestKey == "" {
 		return ""
 	}
@@ -58,7 +82,7 @@ func (r noteRepositoryImpl) Find(author, requestKey string) string {
 	return ""
 }
 
-func (r noteRepositoryImpl) git(ctx context.Context, args ...string) error {
+func (r knowledgeDBWriterImpl) git(ctx context.Context, args ...string) error {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.dir, "-c", "user.name=hivestash-committer",
 		"-c", "user.email=committer@hivestash.invalid", "-c", "commit.gpgsign=false"}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -67,7 +91,7 @@ func (r noteRepositoryImpl) git(ctx context.Context, args ...string) error {
 	return nil
 }
 
-func (r noteRepositoryImpl) Add(ctx context.Context, id, date string, sub entity.Submission) error {
+func (r knowledgeDBWriterImpl) Add(ctx context.Context, id, date string, sub entity.Submission) error {
 	meta := vault.Capture{Source: sub.Source, Author: sub.Author, Date: date, Sensitivity: "normal", RequestKey: sub.RequestKey}
 	if sub.Sensitive {
 		meta.Sensitivity = "sensitive"
@@ -90,6 +114,6 @@ func (r noteRepositoryImpl) Add(ctx context.Context, id, date string, sub entity
 	return r.git(ctx, append([]string{"commit", "--no-verify", "-q", "-m", "capture " + id, "--"}, files...)...)
 }
 
-func (r noteRepositoryImpl) Push(ctx context.Context) error {
+func (r knowledgeDBWriterImpl) Push(ctx context.Context) error {
 	return r.git(ctx, "push", "-q", "origin", "HEAD")
 }

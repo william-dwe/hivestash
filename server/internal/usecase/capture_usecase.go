@@ -3,9 +3,9 @@ package usecase
 import (
 	"context"
 
+	"github.com/william-dwe/hivestash/server/internal/client"
 	"github.com/william-dwe/hivestash/server/internal/entity"
 	"github.com/william-dwe/hivestash/server/internal/errorlist"
-	"github.com/william-dwe/hivestash/server/internal/repository"
 )
 
 // CaptureInput is what an agent says about its note.
@@ -19,11 +19,11 @@ type CaptureUsecase interface {
 }
 
 type captureUsecaseImpl struct {
-	committer repository.CommitterRepository
+	committer client.CommitterClient
 }
 
 // NewCaptureUsecase sends notes to committer.
-func NewCaptureUsecase(committer repository.CommitterRepository) CaptureUsecase {
+func NewCaptureUsecase(committer client.CommitterClient) CaptureUsecase {
 	return &captureUsecaseImpl{committer}
 }
 

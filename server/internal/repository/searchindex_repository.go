@@ -10,18 +10,18 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/entity"
 )
 
-// SearchRepository finds the best matches for some words among the docs given. The
+// SearchIndexRepository finds the best matches for some words among the docs given. The
 // usecase has already removed what may not be seen.
-type SearchRepository interface {
+type SearchIndexRepository interface {
 	Search(ctx context.Context, docs []entity.Document, query string) ([]entity.Hit, error)
 }
 
-type searchRepositoryImpl struct{}
+type searchIndexRepositoryImpl struct{}
 
-// NewSearchRepository searches with SQLite FTS5.
-func NewSearchRepository() SearchRepository { return searchRepositoryImpl{} }
+// NewSearchIndexRepository searches with SQLite FTS5.
+func NewSearchIndexRepository() SearchIndexRepository { return searchIndexRepositoryImpl{} }
 
-func (searchRepositoryImpl) Search(ctx context.Context, docs []entity.Document, query string) ([]entity.Hit, error) {
+func (searchIndexRepositoryImpl) Search(ctx context.Context, docs []entity.Document, query string) ([]entity.Hit, error) {
 	words := strings.Fields(query)
 	if len(words) == 0 {
 		return nil, nil

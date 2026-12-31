@@ -1,4 +1,4 @@
-// Package internal_test keeps the layers apart: entity <- repository <- usecase <-
+// Package internal_test keeps the layers apart: entity <- repository, client <- usecase <-
 // handler <- server. See docs/architecture.md.
 package internal_test
 
@@ -19,7 +19,8 @@ func TestLayers(t *testing.T) {
 		"errorlist":  {},
 		"middleware": {},
 		"repository": {"entity", "errorlist", "vault"},
-		"usecase":    {"entity", "errorlist", "repository", "secrets", "vault"},
+		"client":     {"entity", "errorlist"},
+		"usecase":    {"client", "entity", "errorlist", "repository", "secrets", "vault"},
 		"handler":    {"entity", "errorlist", "usecase"},
 	}
 	for _, dir := range []string{"mcptool", "oauth", "socket", "adminpanel"} {
