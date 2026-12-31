@@ -2,8 +2,8 @@ package entity
 
 import "slices"
 
-// Doc is a wiki page or an unprocessed inbox item, as search and read see it.
-type Doc struct {
+// Document is a wiki page or an unprocessed inbox item, as search and read see it.
+type Document struct {
 	Path, ID, Title, Type, Domain, Status, Verification string
 	Labels, Aliases                                     []string
 	Inbox, Sensitive                                    bool
@@ -12,8 +12,8 @@ type Doc struct {
 
 // Hit is a search result.
 type Hit struct {
-	Doc     Doc
-	Snippet string
+	Document Document
+	Snippet  string
 }
 
 // Filter narrows a search. Empty fields match anything.
@@ -22,14 +22,14 @@ type Filter struct {
 	Labels                             []string // all of these
 }
 
-// Matches reports whether the doc passes the filter.
-func (f Filter) Matches(d Doc) bool {
+// Matches reports whether the document passes the filter.
+func (f Filter) Matches(d Document) bool {
 	return (f.Domain == "" || d.Domain == f.Domain) && (f.Type == "" || d.Type == f.Type) &&
 		(f.Status == "" || d.Status == f.Status) && (f.Verification == "" || d.Verification == f.Verification) &&
 		!slices.ContainsFunc(f.Labels, func(l string) bool { return !slices.Contains(d.Labels, l) })
 }
 
-// Page is a doc, or part of one, as it is read.
+// Page is a document, or part of one, as it is read.
 type Page struct {
 	Path, Version, Text string
 	Inbox               bool

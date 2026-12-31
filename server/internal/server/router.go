@@ -10,7 +10,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/william-dwe/hivestash/server/internal/handler"
+	"github.com/william-dwe/hivestash/server/internal/handler/hivestashdb"
+	"github.com/william-dwe/hivestash/server/internal/handler/mcptool"
+	"github.com/william-dwe/hivestash/server/internal/handler/oauth"
 	"github.com/william-dwe/hivestash/server/internal/middleware"
 	"github.com/william-dwe/hivestash/server/internal/repository"
 	"github.com/william-dwe/hivestash/server/internal/usecase"
@@ -28,7 +30,7 @@ type Config struct {
 	// An optional client ID created by hand.
 	ClientID, ClientRedirect string
 
-	// Tools adds the knowledge base tools. Nil adds only whoami, as in the trial.
+	// Tools adds the knowledge base tools. Nil adds none.
 	Tools func(*mcp.Server)
 
 	// MetadataClient fetches client ID metadata documents. Nil means the guarded client,
@@ -39,14 +41,16 @@ type Config struct {
 // Tools wires the knowledge base tools for the hivestash-db in dir, saving notes
 // through the committer on socket.
 func Tools(dir, socket string) func(*mcp.Server) {
-	return handler.NewMCPHandler(handler.MCPHandlerConfig{
-		KnowledgeUsecase: usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{
-			KnowledgeRepository: repository.NewKnowledgeRepository(dir),
-			SearchRepository:    repository.NewSearchRepository(),
-			Rules:               templates.Agents,
-		}),
-		CaptureUsecase: usecase.NewCaptureUsecase(repository.NewCommitterRepository(socket)),
-	}).Register
+	documents := mcptool.NewDocumentHandler(usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{
+		KnowledgeRepository: repository.NewKnowledgeRepository(dir),
+		SearchRepository:    repository.NewSearchRepository(),
+		Rules:               templates.Agents,
+	}))
+	submissions := mcptool.NewSubmissionHandler(usecase.NewCaptureUsecase(repository.NewCommitterRepository(socket)))
+	return func(s *mcp.Server) {
+		documents.Register(s)
+		submissions.Register(s)
+	}
 }
 
 // NewRouter builds the handler for one address.
@@ -83,28 +87,31 @@ func NewRouter(c Config) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	h := handler.NewOAuthHandler(handler.OAuthHandlerConfig{BaseURL: c.BaseURL, Public: c.Public, Provider: provider,
+	metadata := oauth.NewMetadataHandler(c.BaseURL)
+	agents := oauth.NewAgentHandler(access)
+	consent := oauth.NewConsentHandler(oauth.ConsentHandlerConfig{BaseURL: c.BaseURL, Public: c.Public, Provider: provider,
 		OwnerUsecase: owner, AccessUsecase: access, ClientNames: sessions})
+	tokens := oauth.NewTokenHandler(oauth.TokenHandlerConfig{BaseURL: c.BaseURL, Provider: provider,
+		AccessUsecase: access, ClientNames: sessions})
 
 	mux := http.NewServeMux()
 	for _, p := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"} {
-		mux.HandleFunc("GET "+p, h.ResourceMetadata)
+		mux.HandleFunc("GET "+p, metadata.ResourceMetadata)
 	}
-	mux.HandleFunc("GET /.well-known/oauth-authorization-server", h.ServerMetadata)
-	mux.HandleFunc("POST /register", h.RegisterClient)
-	mux.HandleFunc("/authorize", h.Authorize)
-	mux.HandleFunc("POST /token", h.Token)
-	mux.HandleFunc("POST /revoke", h.Revoke)
+	mux.HandleFunc("GET /.well-known/oauth-authorization-server", metadata.ServerMetadata)
+	mux.HandleFunc("POST /register", agents.Register)
+	mux.HandleFunc("/authorize", consent.Authorize)
+	mux.HandleFunc("POST /token", tokens.Token)
+	mux.HandleFunc("POST /revoke", tokens.Revoke)
 
 	tools := mcp.NewServer(&mcp.Implementation{Name: "hivestash", Version: "0.1.0"}, nil)
-	mcp.AddTool(tools, &mcp.Tool{Name: "whoami", Description: "Say which client and scope this sign-in has. Reads no notes."}, handler.Whoami)
 	if c.Tools != nil {
 		c.Tools(tools)
 	}
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools },
 		// The localhost check would refuse requests from the HTTPS proxy; every request needs a token.
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true})
-	mux.Handle("/mcp", auth.RequireBearerToken(h.Verify, &auth.RequireBearerTokenOptions{
+	mux.Handle("/mcp", auth.RequireBearerToken(tokens.Verify, &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: c.BaseURL + "/.well-known/oauth-protected-resource/mcp",
 	})(mcpHandler))
 	if c.Public {
@@ -115,7 +122,7 @@ func NewRouter(c Config) (http.Handler, error) {
 
 // NewCommitterRouter builds the committer's handler for the clone in dir.
 func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
-	h := handler.NewCommitterHandler(usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{
+	h := hivestashdb.NewCommitHandler(usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{
 		NoteRepository:  repository.NewNoteRepository(dir),
 		AlertRepository: repository.NewAlertRepository(alertURL),
 		Push:            push,

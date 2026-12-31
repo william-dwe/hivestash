@@ -13,7 +13,7 @@ import (
 
 // KnowledgeRepository reads a hivestash-db.
 type KnowledgeRepository interface {
-	Docs() ([]entity.Doc, error)
+	Docs() ([]entity.Document, error)
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
 }
 
@@ -22,7 +22,7 @@ type knowledgeRepositoryImpl struct{ dir string }
 // NewKnowledgeRepository reads the clone in dir.
 func NewKnowledgeRepository(dir string) KnowledgeRepository { return knowledgeRepositoryImpl{dir} }
 
-func (r knowledgeRepositoryImpl) Docs() ([]entity.Doc, error) { return vault.Docs(r.dir) }
+func (r knowledgeRepositoryImpl) Docs() ([]entity.Document, error) { return vault.Docs(r.dir) }
 
 func (r knowledgeRepositoryImpl) OwnRules() (string, error) {
 	b, err := os.ReadFile(filepath.Join(r.dir, "AGENTS.md"))

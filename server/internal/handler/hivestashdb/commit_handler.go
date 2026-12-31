@@ -1,4 +1,5 @@
-package handler
+// Package hivestashdb serves the requests that change hivestash-db. The committer process runs it.
+package hivestashdb
 
 import (
 	"encoding/json"
@@ -12,16 +13,16 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/usecase"
 )
 
-// CommitterHandler serves POST /capture, on the socket the other containers reach.
-type CommitterHandler struct{ commit usecase.CommitUsecase }
+// CommitHandler serves POST /capture, on the socket the other containers reach.
+type CommitHandler struct{ commit usecase.CommitUsecase }
 
-// NewCommitterHandler returns the handler.
-func NewCommitterHandler(commit usecase.CommitUsecase) *CommitterHandler {
-	return &CommitterHandler{commit}
+// NewCommitHandler returns the handler.
+func NewCommitHandler(commit usecase.CommitUsecase) *CommitHandler {
+	return &CommitHandler{commit}
 }
 
 // Save takes one note.
-func (h *CommitterHandler) Save(w http.ResponseWriter, r *http.Request) {
+func (h *CommitHandler) Save(w http.ResponseWriter, r *http.Request) {
 	var sub entity.Submission
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&sub) != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)

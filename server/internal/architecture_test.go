@@ -22,6 +22,10 @@ func TestLayers(t *testing.T) {
 		"usecase":    {"entity", "errorlist", "repository", "secrets", "vault"},
 		"handler":    {"entity", "errorlist", "usecase"},
 	}
+	for _, dir := range []string{"mcptool", "oauth", "hivestashdb"} {
+		allowed["handler/"+dir] = allowed["handler"]
+	}
+	delete(allowed, "handler")
 	for layer, may := range allowed {
 		p, err := build.ImportDir(layer, 0)
 		if err != nil {
