@@ -40,14 +40,15 @@ type Config struct {
 }
 
 // Tools wires the knowledge base tools for the hivestash-db in dir, saving notes
-// through the committer on socket.
-func Tools(dir, socket string) func(*mcp.Server) {
+// through the committer on socket. Failures to save go to alertURL, if set.
+func Tools(dir, socket, alertURL string) func(*mcp.Server) {
 	documents := mcptool.NewDocumentHandler(usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{
 		HivestashDBReader:     repository.NewHivestashDBReader(dir),
 		SearchIndexRepository: repository.NewSearchIndexRepository(),
 		Rules:                 templates.Agents,
 	}))
-	submissions := mcptool.NewSubmissionHandler(usecase.NewCaptureUsecase(client.NewCommitterClient(socket)))
+	submissions := mcptool.NewSubmissionHandler(usecase.NewCaptureUsecase(client.NewCommitterClient(socket),
+		client.NewAlertClient(alertURL)))
 	return func(s *mcp.Server) {
 		documents.Register(s)
 		submissions.Register(s)

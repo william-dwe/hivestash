@@ -59,16 +59,19 @@ func TestCommitUsecaseSave(t *testing.T) {
 	}
 }
 
-type committer struct{ got entity.Submission }
+type committer struct {
+	got entity.Submission
+	err error
+}
 
 func (c *committer) Save(_ context.Context, sub entity.Submission) (string, error) {
 	c.got = sub
-	return "id", nil
+	return "id", c.err
 }
 
 func TestCaptureUsecase(t *testing.T) {
 	repo := &committer{}
-	uc := usecase.NewCaptureUsecase(repo)
+	uc := usecase.NewCaptureUsecase(repo, &alerts{})
 	in := usecase.CaptureInput{Text: "t", Source: "s"}
 	if _, err := uc.Capture(context.Background(), entity.Agent{ClientID: "c"}, in); !errors.Is(err, errorlist.ErrCannotSave) {
 		t.Error("saved without a scope:", err)
@@ -76,6 +79,28 @@ func TestCaptureUsecase(t *testing.T) {
 	agent := entity.Agent{ClientID: "c", Name: "Agent", Scopes: []string{entity.ScopeSave}}
 	if _, err := uc.Capture(context.Background(), agent, in); err != nil || !repo.got.Sensitive || repo.got.Author != "Agent (c)" {
 		t.Error(repo.got, err)
+	}
+}
+
+func TestCaptureUsecaseAlerts(t *testing.T) {
+	agent := entity.Agent{ClientID: "c", Scopes: []string{entity.ScopeSave}}
+	for name, tc := range map[string]struct {
+		err     error
+		alerted int
+	}{
+		"saved":        {},
+		"refused":      {err: errorlist.ErrRefused},
+		"no committer": {err: errorlist.ErrNoCommitter, alerted: 1},
+		"commit fails": {err: errorlist.ErrCommitFailed, alerted: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var sent alerts
+			uc := usecase.NewCaptureUsecase(&committer{err: tc.err}, &sent)
+			_, err := uc.Capture(context.Background(), agent, usecase.CaptureInput{Text: "t", Source: "s"})
+			if !errors.Is(err, tc.err) || len(sent) != tc.alerted {
+				t.Error(err, sent)
+			}
+		})
 	}
 }
 

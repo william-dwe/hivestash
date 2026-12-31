@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 
 	"github.com/william-dwe/hivestash/server/internal/client"
 	"github.com/william-dwe/hivestash/server/internal/entity"
@@ -20,11 +21,13 @@ type CaptureUsecase interface {
 
 type captureUsecaseImpl struct {
 	committer client.CommitterClient
+	alerts    client.AlertClient
 }
 
-// NewCaptureUsecase sends notes to committer.
-func NewCaptureUsecase(committer client.CommitterClient) CaptureUsecase {
-	return &captureUsecaseImpl{committer}
+// NewCaptureUsecase sends notes to committer. The committer has no network, so failures
+// to save are reported to the owner from here.
+func NewCaptureUsecase(committer client.CommitterClient, alerts client.AlertClient) CaptureUsecase {
+	return &captureUsecaseImpl{committer, alerts}
 }
 
 func (u *captureUsecaseImpl) Capture(ctx context.Context, agent entity.Agent, in CaptureInput) (string, error) {
@@ -32,6 +35,11 @@ func (u *captureUsecaseImpl) Capture(ctx context.Context, agent entity.Agent, in
 		return "", errorlist.ErrCannotSave
 	}
 	// Anything but "normal", missing included, is sensitive.
-	return u.committer.Save(ctx, entity.Submission{Text: in.Text, Source: in.Source, Author: agent.Author(),
+	id, err := u.committer.Save(ctx, entity.Submission{Text: in.Text, Source: in.Source, Author: agent.Author(),
 		Sensitive: in.Sensitivity != "normal", RequestKey: in.RequestKey})
+	// A refused note is the agent's to fix. The message carries nothing from the note.
+	if errors.Is(err, errorlist.ErrNoCommitter) || errors.Is(err, errorlist.ErrCommitFailed) {
+		u.alerts.Alert("a captured note was not saved: " + err.Error())
+	}
+	return id, err
 }

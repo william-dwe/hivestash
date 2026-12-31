@@ -32,7 +32,8 @@ docker compose exec serve hivestash revoke /state/private.db <client id>
 - The committer does not pull before writing, so do not push to hivestash-db from elsewhere.
 - Encrypted push from the container needs a deploy key and the GPG key mounted, and a network.
   It is off (`HIVESTASH_PUSH` unset).
-- Alerts go only to `HIVESTASH_ALERT_URL`, if set, and only for committer failures.
+- Alerts are a plain-text POST to `HIVESTASH_ALERT_URL`, if set, and cover only notes that could not be
+  saved. `serve` sends them, because the committer has no network.
 - No image registry. CI tests and runs `govulncheck`, but does not build the images.
 - Sign-in records (the `state` volume) are not backed up; losing them means signing in again.
 - Sensitive page names are hidden in `[[links]]` and relations, not where a normal page
