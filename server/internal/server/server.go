@@ -39,7 +39,7 @@ func Serve() error {
 			BaseURL: url, Public: public, PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
 			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"),
 			Database: filepath.Join(state, strings.ToLower(mode)+".db"),
-			Tools:    Tools(db, socket),
+			Tools:    Tools(db, socket, os.Getenv("HIVESTASH_ALERT_URL")),
 		})
 		if err != nil {
 			return fmt.Errorf("%s address: %w", strings.ToLower(mode), err)

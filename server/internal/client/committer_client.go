@@ -51,6 +51,9 @@ func (r committerClientImpl) Save(ctx context.Context, sub entity.Submission) (s
 	if err != nil {
 		return "", err
 	}
+	if res.StatusCode >= http.StatusInternalServerError {
+		return "", errorlist.ErrCommitFailed
+	}
 	if res.StatusCode != http.StatusOK {
 		return "", errors.New(strings.TrimSpace(string(out)))
 	}

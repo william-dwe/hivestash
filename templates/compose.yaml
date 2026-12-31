@@ -9,7 +9,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    env_file: .env.serve   # HIVESTASH_PASSWORD_HASH, HIVESTASH_PRIVATE_URL
+    env_file: .env.serve   # HIVESTASH_PASSWORD_HASH, HIVESTASH_PRIVATE_URL, HIVESTASH_ALERT_URL
     environment:
       HIVESTASH_PRIVATE_ADDR: 0.0.0.0:8795
       HIVESTASH_PUBLIC_ADDR: 0.0.0.0:8796

@@ -87,7 +87,7 @@ func TestSaveRecallAndHiding(t *testing.T) {
 	defer writer.Close()
 
 	state := filepath.Join(t.TempDir(), "signin.db")
-	config := server.Config{Database: state, Tools: server.Tools(db, socket)}
+	config := server.Config{Database: state, Tools: server.Tools(db, socket, "")}
 	srv := httptest.NewUnstartedServer(nil)
 	config.BaseURL, config.Password = "http://"+srv.Listener.Addr().String(), password
 	first, err := server.NewRouter(config)
