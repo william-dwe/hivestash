@@ -1,6 +1,6 @@
 "use client";
 
-import Icon from "./icons";
+import Icon from "../ui/icons";
 
 export default function ThemeButton() {
   const toggle = () => {

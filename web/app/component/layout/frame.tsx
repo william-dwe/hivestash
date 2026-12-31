@@ -1,4 +1,4 @@
-import Icon, { type IconName } from "./icons";
+import Icon, { type IconName } from "../ui/icons";
 import ThemeButton from "./theme";
 
 // The header and scrolling area that every signed-in page sits in.

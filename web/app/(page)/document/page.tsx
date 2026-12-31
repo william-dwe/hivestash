@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { api, type Page } from "../../lib";
-import { verify } from "../../actions";
-import Badges from "../badges";
-import Frame from "../frame";
-import Icon from "../icons";
-import { Confirm } from "../keys/forms";
-import { list } from "../kb/documents";
+import { verify } from "@/actions";
+import Frame from "@/app/component/layout/frame";
+import Badges from "@/app/component/ui/badges";
+import Confirm from "@/app/component/ui/confirm";
+import Icon from "@/app/component/ui/icons";
+import { api, listDocuments, type Page } from "@/lib";
 import Note from "./note";
 
 // Settings at the top of a note, as "key: value" lines between --- marks.
@@ -22,11 +21,11 @@ function split(text: string): { fields: [string, string][]; body: string } {
 
 const shown = ["name", "description", "type", "domain", "status", "verification_status", "sensitivity", "updated", "date", "source", "author", "labels"];
 
-export default async function Read({ searchParams }: { searchParams: Promise<{ id?: string; view?: string; error?: string }> }) {
+export default async function Document({ searchParams }: { searchParams: Promise<{ id?: string; view?: string; error?: string }> }) {
   const { id = "", view, error } = await searchParams;
   const page = await api<Page>(`/page?id=${encodeURIComponent(id)}`);
   if (!page) notFound();
-  const all = await list("wiki", "");
+  const all = await listDocuments("wiki", "");
   const names = new Map(all.flatMap((p) => [p.title, p.path.split("/").pop()!.replace(/\.md$/, "")].map((n) => [n.toLowerCase(), p.id] as const)));
   const { fields, body } = split(page.text ?? "");
   const raw = page.path.startsWith("raw/") || page.inbox;
@@ -36,7 +35,7 @@ export default async function Read({ searchParams }: { searchParams: Promise<{ i
   const verified = page.verification === "verified";
   const back = wiki ? "/kb/wiki" : raw ? "/kb/raw" : "/kb/skills";
   const source = view === "source";
-  const href = (v?: string) => `/page?${new URLSearchParams({ id, ...(v && { view: v }) })}`;
+  const href = (v?: string) => `/document?${new URLSearchParams({ id, ...(v && { view: v }) })}`;
   return (
     <Frame icon={wiki ? "pages" : raw ? "inbox" : "skill"} title={page.title || page.id} about={page.path}>
       {error && (

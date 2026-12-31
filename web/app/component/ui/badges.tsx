@@ -1,4 +1,4 @@
-import type { Page } from "../lib";
+import type { Page } from "@/lib";
 
 export default function Badges({ page }: { page: Page }) {
   return (

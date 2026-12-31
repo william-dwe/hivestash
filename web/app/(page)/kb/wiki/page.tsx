@@ -1,12 +1,13 @@
 import Link from "next/link";
-import Badges from "../../badges";
-import Documents, { list } from "../documents";
+import Badges from "@/app/component/ui/badges";
+import Documents from "@/app/component/knowledge/documents";
+import { listDocuments } from "@/lib";
 
 type Query = { q?: string; type?: string; review?: string };
 
 export default async function Wiki({ searchParams }: { searchParams: Promise<Query> }) {
   const { q = "", type = "", review = "" } = await searchParams;
-  const found = await list("wiki", q);
+  const found = await listDocuments("wiki", q);
   const types = [...new Set(found.map((p) => p.type))].filter(Boolean).sort();
   const pages = found.filter((p) => (!type || p.type === type) && (!review || (p.verification === "verified" ? "verified" : "unverified") === review));
   const href = (change: Query) =>

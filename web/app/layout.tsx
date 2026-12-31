@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
-import { COOKIE } from "../lib";
-import Sidebar from "./sidebar";
+import { COOKIE } from "@/lib";
+import Sidebar from "./component/layout/sidebar";
 import "./style.css";
 
 export const metadata = { title: "Hivestash", robots: { index: false, follow: false } };

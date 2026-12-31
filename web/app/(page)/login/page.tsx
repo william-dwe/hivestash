@@ -1,6 +1,6 @@
-import { login } from "../../actions";
-import Icon from "../icons";
-import ThemeButton from "../theme";
+import { login } from "@/actions";
+import Icon from "@/app/component/ui/icons";
+import ThemeButton from "@/app/component/layout/theme";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;

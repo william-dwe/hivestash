@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { logout } from "../actions";
-import Icon from "./icons";
+import { logout } from "@/actions";
+import Icon from "../ui/icons";
 
 const kb = [
   { href: "/kb/raw", label: "Raw", icon: "inbox" as const },
@@ -16,7 +16,7 @@ export default function Sidebar() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
-  const inKb = path.startsWith("/kb") || path === "/page";
+  const inKb = path.startsWith("/kb") || path === "/document";
   const link = (href: string) => ({ href, className: "nav", onClick: () => setOpen(false), "aria-current": path === href ? ("page" as const) : undefined });
   return (
     <aside className="sidebar pane">

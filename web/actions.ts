@@ -62,5 +62,5 @@ export async function verify(form: FormData) {
     unstable_rethrow(e);
     failed = String(e).includes("409") ? "changed" : "failed";
   }
-  redirect(`/page?${new URLSearchParams({ id, ...(failed && { error: failed }) })}`);
+  redirect(`/document?${new URLSearchParams({ id, ...(failed && { error: failed }) })}`);
 }

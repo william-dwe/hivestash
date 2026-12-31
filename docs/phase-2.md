@@ -66,7 +66,7 @@ An agent that cannot reach the server can leave Markdown files in a folder, each
 `source:` and `sensitivity:` lines and then `---`. The owner imports them:
 
 ```sh
-scripts/import-drop.py <folder> <hivestash-db> "<agent name>"
+scripts/temp-import-drop.py <folder> <hivestash-db> "<agent name>"
 ```
 
 A missing sensitivity counts as sensitive, links are not followed, and files that look like

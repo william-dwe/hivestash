@@ -1,14 +1,9 @@
 import Link from "next/link";
-import { api, type Page } from "../../lib";
-import Frame from "../frame";
-import Icon, { type IconName } from "../icons";
+import type { Page } from "@/lib";
+import Frame from "../layout/frame";
+import Icon, { type IconName } from "../ui/icons";
 
 export type Column = { label: string; value: (p: Page) => React.ReactNode };
-
-// One kind of document, listed or searched.
-export async function list(kind: "raw" | "wiki" | "skill", q: string) {
-  return (await api<Page[]>(`/pages?${new URLSearchParams({ kind, q })}`)) ?? [];
-}
 
 // The sub-pages share this: a search box above a table of documents.
 export default function Documents({ path, title, about, icon, pages, q, empty, columns = [], filters }: {
@@ -38,7 +33,7 @@ export default function Documents({ path, title, about, icon, pages, q, empty, c
                 {pages.map((p) => (
                   <tr key={p.path}>
                     <td className="main">
-                      <Link className="title" href={`/page?id=${encodeURIComponent(p.id)}`}>{p.title || p.id}</Link>
+                      <Link className="title" href={`/document?id=${encodeURIComponent(p.id)}`}>{p.title || p.id}</Link>
                       <div className="muted">{p.snippet || (p.source ?? p.path)}</div>
                     </td>
                     {columns.map((c) => <td key={c.label}>{c.value(p)}</td>)}

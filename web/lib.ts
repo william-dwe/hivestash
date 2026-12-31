@@ -33,3 +33,8 @@ export async function signIn(entered: string): Promise<{ session?: string; statu
   const { session } = await res.json();
   return { status: res.status, session };
 }
+
+// One kind of document, listed or searched.
+export async function listDocuments(kind: "raw" | "wiki" | "skill", q: string) {
+  return (await api<Page[]>(`/pages?${new URLSearchParams({ kind, q })}`)) ?? [];
+}

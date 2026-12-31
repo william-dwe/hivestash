@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Import notes another agent left in a drop folder. Usage: import-drop.py <folder> <hivestash-db> <author>
+"""Temporary: remove once every agent connects with its own key.
+
+Imports notes another agent left in a drop folder. Usage: temp-import-drop.py <folder> <hivestash-db> <author>
 
 The folder belongs to a less trusted user, so links are never followed: a link could
 point at one of the owner's own secrets.
