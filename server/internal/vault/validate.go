@@ -38,6 +38,7 @@ type Capture struct {
 	Author      string `json:"author"`
 	Date        string `json:"date"`
 	Sensitivity string `json:"sensitivity"`
+	RequestKey  string `json:"request_key,omitempty"`
 }
 
 // Meta is the file kept beside a raw item. It is not part of the item's hash.

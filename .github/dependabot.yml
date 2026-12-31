@@ -1,0 +1,19 @@
+# One PR per update, for review. Routine updates wait a week; security fixes do not wait.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    ignore:
+      # Stays at 0.4.8 until go-resilient/resilient has been reviewed (docs/spec.md).
+      # This also silences security PRs for it; govulncheck in CI still reports them.
+      - dependency-name: authelia.com/provider/oauth2
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }

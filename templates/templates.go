@@ -11,8 +11,10 @@ import (
 	"regexp"
 )
 
+// Agents holds the generic rules.
+//
 //go:embed AGENTS.md
-var agents string
+var Agents string
 
 var domainRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
@@ -37,7 +39,7 @@ func Init(dir string, domains []string) error {
 	}
 	files := map[string]string{
 		"config":       string(config) + "\n",
-		"AGENTS.md":    agents,
+		"AGENTS.md":    Agents,
 		"index.md":     "# Index\n",
 		"log.md":       "# Log\n",
 		"conflicts.md": "# Conflicts\n\n## Open\n\n## Resolved\n\n## Dismissed\n",

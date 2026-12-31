@@ -4,7 +4,7 @@ A personal shared memory and knowledge base for AI agents. Knowledge is plain Ma
 kept in a separate private repository (`hivestash-db`). This repository holds only the software
 and generic rules: never real notes, hostnames, tokens or blocklists.
 
-Status: phase 1 (foundation). See [docs/spec.md](docs/spec.md) and [docs/phase-1.md](docs/phase-1.md).
+Status: phases 1 and 2 are built, neither is accepted yet. See [docs/spec.md](docs/spec.md), [architecture](docs/architecture.md), [phase 1](docs/phase-1.md) and [phase 2](docs/phase-2.md).
 
 ```sh
 go test ./...

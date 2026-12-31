@@ -1,0 +1,314 @@
+package repository
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"sync"
+	"time"
+
+	"authelia.com/provider/oauth2"
+	"authelia.com/provider/oauth2/storage"
+	_ "modernc.org/sqlite"
+
+	"github.com/william-dwe/hivestash/server/internal/entity"
+)
+
+// SessionRepository is the library's memory store with every lasting change also
+// written to SQLite and replayed at start. It holds token signatures, never tokens.
+// Codes live five minutes and are not kept.
+type SessionRepository struct {
+	*storage.MemoryStore
+	db *sql.DB
+
+	mu    sync.Mutex
+	names map[string]string // registered client names
+}
+
+type stored struct {
+	ID, Client               string
+	At                       time.Time
+	Scopes, Granted          []string
+	Resource                 []string
+	Session                  *oauth2.DefaultSession
+	Name                     string
+	Redirects                []string
+	Signature, AccessSession string
+}
+
+func publicClient(id string, redirects []string) *oauth2.DefaultClient {
+	return &oauth2.DefaultClient{ID: id, Public: true, RedirectURIs: redirects, Scopes: ClientScopes(),
+		GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"}}
+}
+
+func (s stored) requester() oauth2.Requester {
+	r := oauth2.NewRequest()
+	r.ID, r.RequestedAt, r.Client, r.Session = s.ID, s.At, publicClient(s.Client, nil), s.Session
+	r.RequestedScope, r.GrantedScope, r.GrantedResource = s.Scopes, s.Granted, s.Resource
+	return r
+}
+
+func record(req oauth2.Requester) stored {
+	session, _ := req.GetSession().(*oauth2.DefaultSession)
+	return stored{ID: req.GetID(), Client: req.GetClient().GetID(), At: req.GetRequestedAt(),
+		Scopes: req.GetRequestedScopes(), Granted: req.GetGrantedScopes(), Resource: req.GetGrantedResource(), Session: session}
+}
+
+// ClientScopes are what a client may ask for. "sensitive" is never advertised: only
+// the owner's tick grants it.
+func ClientScopes() []string {
+	return []string{entity.ScopeSensitive, entity.ScopeOffline, entity.ScopeSave, entity.ScopeCapture, entity.ScopeMaintain}
+}
+
+// OpenSessionRepository opens the database at path; empty keeps records in memory.
+func OpenSessionRepository(path string) (*SessionRepository, error) {
+	if path == "" {
+		path = ":memory:"
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	// revoke runs as a second process
+	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
+		return nil, err
+	}
+	j := &SessionRepository{MemoryStore: storage.NewMemoryStore(), db: db, names: map[string]string{}}
+	// Nothing outlives the 30 day refresh lifetime except client registrations.
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS ops(n INTEGER PRIMARY KEY, at INTEGER, op TEXT, data TEXT);
+		CREATE TABLE IF NOT EXISTS secret(v BLOB);
+		CREATE TABLE IF NOT EXISTS revoked(client TEXT PRIMARY KEY, at INTEGER);
+		DELETE FROM ops WHERE op != 'client' AND at < unixepoch() - 31*86400`)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query("SELECT op, data FROM ops ORDER BY n")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ctx := context.Background()
+	for rows.Next() {
+		var op, data string
+		var s stored
+		if err := rows.Scan(&op, &data); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(data), &s); err != nil {
+			return nil, err
+		}
+		switch op {
+		case "client":
+			j.names[s.ID] = s.Name
+			err = j.MemoryStore.CreateClient(ctx, publicClient(s.ID, s.Redirects))
+		case "access":
+			err = j.MemoryStore.CreateAccessTokenSession(ctx, s.Signature, s.requester())
+		case "refresh":
+			err = j.MemoryStore.CreateRefreshTokenSession(ctx, s.Signature, s.AccessSession, s.requester())
+		case "rotate": // already-gone tokens are fine to skip
+			_ = j.MemoryStore.RotateRefreshToken(ctx, s.ID, s.Signature)
+		case "revoke-refresh":
+			_ = j.MemoryStore.RevokeRefreshToken(ctx, s.ID)
+		case "revoke-access":
+			_ = j.MemoryStore.RevokeAccessToken(ctx, s.ID)
+		case "delete-access":
+			_ = j.MemoryStore.DeleteAccessTokenSession(ctx, s.Signature)
+		case "delete-refresh":
+			_ = j.MemoryStore.DeleteRefreshTokenSession(ctx, s.Signature)
+		default:
+			err = fmt.Errorf("unknown sign-in record %q", op)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return j, rows.Err()
+}
+
+func (j *SessionRepository) write(op string, s stored) error {
+	data, err := json.Marshal(s)
+	if err == nil {
+		_, err = j.db.Exec("INSERT INTO ops(at, op, data) VALUES(unixepoch(), ?, ?)", op, string(data))
+	}
+	return err
+}
+
+// Secret returns the key tokens are signed with, making it once.
+func (j *SessionRepository) Secret() ([]byte, error) {
+	var b []byte
+	err := j.db.QueryRow("SELECT v FROM secret").Scan(&b)
+	if errors.Is(err, sql.ErrNoRows) {
+		b = make([]byte, 32)
+		rand.Read(b)
+		_, err = j.db.Exec("INSERT INTO secret VALUES(?)", b)
+	}
+	return b, err
+}
+
+// SaveClient registers a public client.
+func (j *SessionRepository) SaveClient(id, name string, redirects []string) error {
+	if err := j.write("client", stored{ID: id, Name: name, Redirects: redirects}); err != nil {
+		return err
+	}
+	j.mu.Lock()
+	j.names[id] = name
+	j.mu.Unlock()
+	return j.MemoryStore.CreateClient(context.Background(), publicClient(id, redirects))
+}
+
+// ClientName returns the name a client registered with, or "".
+func (j *SessionRepository) ClientName(id string) string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.names[id]
+}
+
+// ClientCount returns how many clients are registered.
+func (j *SessionRepository) ClientCount() int {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return len(j.names)
+}
+
+func (j *SessionRepository) CreateAccessTokenSession(ctx context.Context, sig string, req oauth2.Requester) error {
+	s := record(req)
+	s.Signature = sig
+	if err := j.write("access", s); err != nil {
+		return err
+	}
+	return j.MemoryStore.CreateAccessTokenSession(ctx, sig, req)
+}
+
+func (j *SessionRepository) CreateRefreshTokenSession(ctx context.Context, sig, access string, req oauth2.Requester) error {
+	s := record(req)
+	s.Signature, s.AccessSession = sig, access
+	if err := j.write("refresh", s); err != nil {
+		return err
+	}
+	return j.MemoryStore.CreateRefreshTokenSession(ctx, sig, access, req)
+}
+
+func (j *SessionRepository) RotateRefreshToken(ctx context.Context, requestID, sig string) error {
+	if err := j.write("rotate", stored{ID: requestID, Signature: sig}); err != nil {
+		return err
+	}
+	return j.MemoryStore.RotateRefreshToken(ctx, requestID, sig)
+}
+
+func (j *SessionRepository) RevokeRefreshToken(ctx context.Context, requestID string) error {
+	if err := j.write("revoke-refresh", stored{ID: requestID}); err != nil {
+		return err
+	}
+	return j.MemoryStore.RevokeRefreshToken(ctx, requestID)
+}
+
+func (j *SessionRepository) RevokeAccessToken(ctx context.Context, requestID string) error {
+	if err := j.write("revoke-access", stored{ID: requestID}); err != nil {
+		return err
+	}
+	return j.MemoryStore.RevokeAccessToken(ctx, requestID)
+}
+
+func (j *SessionRepository) DeleteAccessTokenSession(ctx context.Context, sig string) error {
+	if err := j.write("delete-access", stored{Signature: sig}); err != nil {
+		return err
+	}
+	return j.MemoryStore.DeleteAccessTokenSession(ctx, sig)
+}
+
+func (j *SessionRepository) DeleteRefreshTokenSession(ctx context.Context, sig string) error {
+	if err := j.write("delete-refresh", stored{Signature: sig}); err != nil {
+		return err
+	}
+	return j.MemoryStore.DeleteRefreshTokenSession(ctx, sig)
+}
+
+// Revoking writes a time. Every token made for that client up to then stops working,
+// in a running server too, while the owner can still approve the client again.
+
+func (j *SessionRepository) checkRevoked(req oauth2.Requester, err error) (oauth2.Requester, error) {
+	if req == nil {
+		return req, err
+	}
+	var at int64
+	switch e := j.db.QueryRow("SELECT at FROM revoked WHERE client = ?", req.GetClient().GetID()).Scan(&at); e {
+	case sql.ErrNoRows:
+		return req, err
+	case nil:
+		if req.GetRequestedAt().UnixNano() <= at {
+			return nil, oauth2.ErrNotFound
+		}
+		return req, err
+	default: // cannot tell, so refuse
+		return nil, e
+	}
+}
+
+func (j *SessionRepository) GetAccessTokenSession(ctx context.Context, sig string, s oauth2.Session) (oauth2.Requester, error) {
+	return j.checkRevoked(j.MemoryStore.GetAccessTokenSession(ctx, sig, s))
+}
+
+func (j *SessionRepository) GetRefreshTokenSession(ctx context.Context, sig string, s oauth2.Session) (oauth2.Requester, error) {
+	return j.checkRevoked(j.MemoryStore.GetRefreshTokenSession(ctx, sig, s))
+}
+
+func openExisting(path string) (*sql.DB, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
+	}
+	return sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+}
+
+// Agents lists the clients that hold a sign-in recorded in the database at path.
+func Agents(path string) ([]entity.Agent, error) {
+	db, err := openExisting(path)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT op, data, ops.at, COALESCE(r.at, 0) FROM ops
+		LEFT JOIN revoked r ON r.client = json_extract(ops.data, '$.Client')
+		WHERE op IN ('client', 'refresh') ORDER BY n`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names, found := map[string]string{}, map[string]entity.Agent{}
+	for rows.Next() {
+		var op, data string
+		var at, revoked int64
+		var s stored
+		if err := rows.Scan(&op, &data, &at, &revoked); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(data), &s); err != nil {
+			return nil, err
+		}
+		if op == "client" {
+			names[s.ID] = s.Name
+		} else if s.At.UnixNano() > revoked {
+			found[s.Client] = entity.Agent{ClientID: s.Client, Name: names[s.Client], Since: time.Unix(at, 0), Scopes: s.Granted}
+		}
+	}
+	list := slices.SortedFunc(maps.Values(found), func(a, b entity.Agent) int { return b.Since.Compare(a.Since) })
+	return list, rows.Err()
+}
+
+// Revoke ends every sign-in the client has now.
+func Revoke(path, client string) error {
+	db, err := openExisting(path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	_, err = db.Exec("INSERT INTO revoked(client, at) VALUES(?, ?) ON CONFLICT(client) DO UPDATE SET at = excluded.at",
+		client, time.Now().UnixNano())
+	return err
+}
