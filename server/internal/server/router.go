@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/william-dwe/hivestash/server/internal/handler/adminpanel"
 	"github.com/william-dwe/hivestash/server/internal/handler/hivestashdb"
 	"github.com/william-dwe/hivestash/server/internal/handler/mcptool"
 	"github.com/william-dwe/hivestash/server/internal/handler/oauth"
@@ -132,30 +133,33 @@ func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
 	return mux
 }
 
-// PanelConfig configures the API the web app uses.
-type PanelConfig struct {
+// AdminPanelConfig configures the API the web app uses.
+type AdminPanelConfig struct {
 	Dir, Database          string // the hivestash-db and the private address's sign-in records
 	Password, PasswordHash string
 }
 
-// NewPanelRouter builds the panel API.
-func NewPanelRouter(c PanelConfig) (http.Handler, error) {
+// NewAdminPanelRouter builds the panel API.
+func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 	owner, err := usecase.NewOwnerUsecase(c.Password, c.PasswordHash)
 	if err != nil {
 		return nil, err
 	}
-	h := handler.NewPanelHandler(usecase.NewPanelUsecase(usecase.PanelUsecaseConfig{
+	panel := usecase.NewAdminPanelUsecase(usecase.AdminPanelUsecaseConfig{
 		OwnerUsecase:        owner,
 		KnowledgeRepository: repository.NewKnowledgeRepository(c.Dir),
 		SearchRepository:    repository.NewSearchRepository(),
 		AgentRepository:     repository.NewAgentRepository(c.Database),
-	}))
+	})
+	sessions := adminpanel.NewSessionHandler(panel)
+	documents := adminpanel.NewDocumentHandler(panel)
+	agents := adminpanel.NewAgentHandler(panel)
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /login", h.Login)
-	mux.HandleFunc("POST /logout", h.SignedIn(h.Logout))
-	mux.HandleFunc("GET /pages", h.SignedIn(h.Pages))
-	mux.HandleFunc("GET /page", h.SignedIn(h.Page))
-	mux.HandleFunc("GET /agents", h.SignedIn(h.Agents))
-	mux.HandleFunc("POST /revoke", h.SignedIn(h.Revoke))
+	mux.HandleFunc("POST /login", sessions.Login)
+	mux.HandleFunc("POST /logout", sessions.SignedIn(sessions.Logout))
+	mux.HandleFunc("GET /pages", sessions.SignedIn(documents.Pages))
+	mux.HandleFunc("GET /page", sessions.SignedIn(documents.Page))
+	mux.HandleFunc("GET /agents", sessions.SignedIn(agents.Agents))
+	mux.HandleFunc("POST /revoke", sessions.SignedIn(agents.Revoke))
 	return mux, nil
 }

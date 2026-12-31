@@ -27,5 +27,6 @@ Handlers are grouped by who is calling, and each file is named for the object it
 | `mcptool` | agents calling tools |
 | `oauth` | sign-in |
 | `hivestashdb` | changes to `hivestash-db`, run by the committer process |
+| `adminpanel` | the owner's web app |
 
 `server/internal/architecture_test.go` fails when a layer imports what it should not.

@@ -58,7 +58,7 @@ func Serve() error {
 	}
 	// The panel API is for the web container only. Never publish this port.
 	if addr := os.Getenv("HIVESTASH_PANEL_ADDR"); addr != "" {
-		router, err := NewPanelRouter(PanelConfig{Dir: db, Database: filepath.Join(state, "private.db"),
+		router, err := NewAdminPanelRouter(AdminPanelConfig{Dir: db, Database: filepath.Join(state, "private.db"),
 			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"), PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH")})
 		if err != nil {
 			return fmt.Errorf("panel: %w", err)
