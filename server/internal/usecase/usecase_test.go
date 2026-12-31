@@ -47,7 +47,7 @@ func TestCommitUsecaseSave(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var sent alerts
 			repo := tc.repo
-			uc := usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{NoteRepository: &repo, AlertRepository: &sent})
+			uc := usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{KnowledgeDBWriter: &repo, AlertClient: &sent})
 			_, err := uc.Save(context.Background(), tc.sub)
 			if (err != nil) != tc.fails || errors.Is(err, errorlist.ErrRefused) != tc.refused {
 				t.Error("error:", err)

@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/william-dwe/hivestash/server/internal/client"
 	"github.com/william-dwe/hivestash/server/internal/handler/mcptool"
 	"github.com/william-dwe/hivestash/server/internal/handler/oauth"
 	"github.com/william-dwe/hivestash/server/internal/handler/socket"
@@ -42,11 +43,11 @@ type Config struct {
 // through the committer on socket.
 func Tools(dir, socket string) func(*mcp.Server) {
 	documents := mcptool.NewDocumentHandler(usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{
-		KnowledgeRepository: repository.NewKnowledgeRepository(dir),
-		SearchRepository:    repository.NewSearchRepository(),
-		Rules:               templates.Agents,
+		KnowledgeDBReader:     repository.NewKnowledgeDBReader(dir),
+		SearchIndexRepository: repository.NewSearchIndexRepository(),
+		Rules:                 templates.Agents,
 	}))
-	submissions := mcptool.NewSubmissionHandler(usecase.NewCaptureUsecase(repository.NewCommitterRepository(socket)))
+	submissions := mcptool.NewSubmissionHandler(usecase.NewCaptureUsecase(client.NewCommitterClient(socket)))
 	return func(s *mcp.Server) {
 		documents.Register(s)
 		submissions.Register(s)
@@ -123,9 +124,9 @@ func NewRouter(c Config) (http.Handler, error) {
 // NewCommitterRouter builds the committer's handler for the clone in dir.
 func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
 	h := socket.NewCommitHandler(usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{
-		NoteRepository:  repository.NewNoteRepository(dir),
-		AlertRepository: repository.NewAlertRepository(alertURL),
-		Push:            push,
+		KnowledgeDBWriter: repository.NewKnowledgeDBWriter(dir),
+		AlertClient:       client.NewAlertClient(alertURL),
+		Push:              push,
 	}))
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /capture", h.Save)
