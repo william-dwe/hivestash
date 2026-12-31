@@ -1,0 +1,45 @@
+// Package entity holds the types every layer shares. It imports no other package of this module.
+package entity
+
+import (
+	"slices"
+	"time"
+)
+
+// Scopes a connection can hold.
+const (
+	ScopeSave      = "save"
+	ScopeCapture   = "capture"
+	ScopeMaintain  = "maintain"
+	ScopeSensitive = "sensitive"
+	ScopeOffline   = "offline_access"
+)
+
+// Agent is a client that holds a sign-in.
+type Agent struct {
+	ClientID string    `json:"client"`
+	Name     string    `json:"name"`
+	Since    time.Time `json:"since"` // its latest sign-in or renewal
+	Scopes   []string  `json:"scopes"`
+}
+
+func (a Agent) has(scopes ...string) bool {
+	return slices.ContainsFunc(a.Scopes, func(s string) bool { return slices.Contains(scopes, s) })
+}
+
+// CanSave reports whether the agent may add notes.
+func (a Agent) CanSave() bool { return a.has(ScopeSave, ScopeCapture, ScopeMaintain) }
+
+// CanRead reports whether the agent may search and read.
+func (a Agent) CanRead() bool { return a.has(ScopeCapture, ScopeMaintain) }
+
+// CanSeeSensitive reports whether the owner let this agent see sensitive content.
+func (a Agent) CanSeeSensitive() bool { return a.has(ScopeSensitive) }
+
+// Author is how the agent is recorded on a note.
+func (a Agent) Author() string {
+	if a.Name == "" {
+		return a.ClientID
+	}
+	return a.Name + " (" + a.ClientID + ")"
+}

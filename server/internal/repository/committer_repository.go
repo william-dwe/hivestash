@@ -17,7 +17,7 @@ import (
 
 // CommitterRepository hands notes to the committer over its Unix socket.
 type CommitterRepository interface {
-	Save(ctx context.Context, n entity.Note) (string, error)
+	Save(ctx context.Context, sub entity.Submission) (string, error)
 }
 
 type committerRepositoryImpl struct{ socket string }
@@ -27,8 +27,8 @@ func NewCommitterRepository(socket string) CommitterRepository {
 	return committerRepositoryImpl{socket}
 }
 
-func (r committerRepositoryImpl) Save(ctx context.Context, n entity.Note) (string, error) {
-	body, err := json.Marshal(n)
+func (r committerRepositoryImpl) Save(ctx context.Context, sub entity.Submission) (string, error) {
+	body, err := json.Marshal(sub)
 	if err != nil {
 		return "", err
 	}

@@ -15,7 +15,7 @@ type CaptureInput struct {
 
 // CaptureUsecase takes a note from an agent and passes it to the committer.
 type CaptureUsecase interface {
-	Capture(ctx context.Context, c entity.Caller, in CaptureInput) (string, error)
+	Capture(ctx context.Context, agent entity.Agent, in CaptureInput) (string, error)
 }
 
 type captureUsecaseImpl struct {
@@ -27,11 +27,11 @@ func NewCaptureUsecase(committer repository.CommitterRepository) CaptureUsecase 
 	return &captureUsecaseImpl{committer}
 }
 
-func (u *captureUsecaseImpl) Capture(ctx context.Context, c entity.Caller, in CaptureInput) (string, error) {
-	if !c.CanSave() {
+func (u *captureUsecaseImpl) Capture(ctx context.Context, agent entity.Agent, in CaptureInput) (string, error) {
+	if !agent.CanSave() {
 		return "", errorlist.ErrCannotSave
 	}
 	// Anything but "normal", missing included, is sensitive.
-	return u.committer.Save(ctx, entity.Note{Text: in.Text, Source: in.Source, Author: c.Author(),
+	return u.committer.Save(ctx, entity.Submission{Text: in.Text, Source: in.Source, Author: agent.Author(),
 		Sensitive: in.Sensitivity != "normal", RequestKey: in.RequestKey})
 }

@@ -18,7 +18,7 @@ import (
 // CommitUsecase is the committer's rules: it is the only writer of a hivestash-db.
 type CommitUsecase interface {
 	// Save refuses secrets, never saves one request key twice, and returns the note's id.
-	Save(ctx context.Context, n entity.Note) (string, error)
+	Save(ctx context.Context, sub entity.Submission) (string, error)
 }
 
 type commitUsecaseImpl struct {
@@ -40,28 +40,28 @@ func NewCommitUsecase(c CommitUsecaseConfig) CommitUsecase {
 	return &commitUsecaseImpl{notes: c.NoteRepository, alerts: c.AlertRepository, push: c.Push}
 }
 
-func (u *commitUsecaseImpl) Save(ctx context.Context, n entity.Note) (string, error) {
+func (u *commitUsecaseImpl) Save(ctx context.Context, sub entity.Submission) (string, error) {
 	limit, err := u.notes.MaxBytes()
 	if err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(n.Text) == "" || n.Author == "" || n.Source == "" {
+	if strings.TrimSpace(sub.Text) == "" || sub.Author == "" || sub.Source == "" {
 		return "", fmt.Errorf("%w: text, source and author are required", errorlist.ErrRefused)
 	}
-	if int64(len(n.Text)) > limit {
+	if int64(len(sub.Text)) > limit {
 		return "", fmt.Errorf("%w: the note is too large", errorlist.ErrRefused)
 	}
-	if found := secrets.Scan([]byte(n.Text + "\n" + n.Source + "\n" + n.Author + "\n" + n.RequestKey)); len(found) > 0 {
+	if found := secrets.Scan([]byte(sub.Text + "\n" + sub.Source + "\n" + sub.Author + "\n" + sub.RequestKey)); len(found) > 0 {
 		return "", fmt.Errorf("%w: looks like it holds a password or key (%s)", errorlist.ErrRefused, strings.Join(found, "; "))
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if id := u.notes.Find(n.Author, n.RequestKey); id != "" {
+	if id := u.notes.Find(sub.Author, sub.RequestKey); id != "" {
 		return id, nil
 	}
 	now := time.Now()
 	id := vault.NewID(now)
-	if err := u.notes.Add(ctx, id, now.Format("2006-01-02"), n); err != nil {
+	if err := u.notes.Add(ctx, id, now.Format("2006-01-02"), sub); err != nil {
 		u.alerts.Alert("a captured note was not committed")
 		return "", err
 	}
