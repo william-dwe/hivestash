@@ -43,7 +43,7 @@ func NewKnowledgeUsecase(c KnowledgeUsecaseConfig) KnowledgeUsecase {
 }
 
 // visible returns the docs this agent may know about, with links to hidden ones removed.
-func (u *knowledgeUsecaseImpl) visible(agent entity.Agent) ([]entity.Doc, error) {
+func (u *knowledgeUsecaseImpl) visible(agent entity.Agent) ([]entity.Document, error) {
 	all, err := u.knowledge.Docs()
 	if err != nil {
 		return nil, errorlist.ErrKnowledgeBase
@@ -52,7 +52,7 @@ func (u *knowledgeUsecaseImpl) visible(agent entity.Agent) ([]entity.Doc, error)
 		return all, nil
 	}
 	hidden := map[string]bool{}
-	var out []entity.Doc
+	var out []entity.Document
 	for _, d := range all {
 		if !d.Sensitive {
 			out = append(out, d)
@@ -69,7 +69,7 @@ func (u *knowledgeUsecaseImpl) visible(agent entity.Agent) ([]entity.Doc, error)
 	return out, nil
 }
 
-func redact(d entity.Doc, hidden map[string]bool) string {
+func redact(d entity.Document, hidden map[string]bool) string {
 	text := linkRe.ReplaceAllStringFunc(d.Text, func(l string) string {
 		if hidden[strings.ToLower(strings.TrimSpace(linkRe.FindStringSubmatch(l)[1]))] {
 			return "[[hidden]]"
@@ -118,7 +118,7 @@ func (u *knowledgeUsecaseImpl) Search(ctx context.Context, agent entity.Agent, q
 	if err != nil {
 		return nil, err
 	}
-	docs = slices.DeleteFunc(docs, func(d entity.Doc) bool { return !f.Matches(d) })
+	docs = slices.DeleteFunc(docs, func(d entity.Document) bool { return !f.Matches(d) })
 	return u.search.Search(ctx, docs, query)
 }
 
@@ -130,7 +130,7 @@ func (u *knowledgeUsecaseImpl) Read(agent entity.Agent, page, name string) (enti
 	if err != nil {
 		return entity.Page{}, err
 	}
-	i := slices.IndexFunc(docs, func(d entity.Doc) bool {
+	i := slices.IndexFunc(docs, func(d entity.Document) bool {
 		return page != "" && (d.ID == page || d.Path == page || strings.EqualFold(d.Title, page))
 	})
 	if i < 0 {

@@ -33,6 +33,9 @@ func start(t *testing.T, c server.Config) string {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
 	c.BaseURL, c.Password = "http://"+srv.Listener.Addr().String(), password
+	if c.Tools == nil {
+		c.Tools = identify
+	}
 	h, err := server.NewRouter(c)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +103,15 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-func callWhoami(t *testing.T, base, access string) string {
+// identify is a tool for these tests only: it says which client and scopes a token has.
+func identify(s *mcp.Server) {
+	mcp.AddTool(s, &mcp.Tool{Name: "identify"}, func(_ context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
+		text := req.Extra.TokenInfo.UserID + " " + strings.Join(req.Extra.TokenInfo.Scopes, " ")
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
+	})
+}
+
+func callIdentify(t *testing.T, base, access string) string {
 	t.Helper()
 	ctx := context.Background()
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
@@ -110,7 +121,7 @@ func callWhoami(t *testing.T, base, access string) string {
 		t.Fatal(err)
 	}
 	defer session.Close()
-	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "whoami"})
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "identify"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +142,7 @@ func signIn(t *testing.T, base, client, redirect string) {
 		t.Fatalf("token: %d %v", status, out)
 	}
 	access, refresh := out["access_token"].(string), out["refresh_token"].(string)
-	if text := callWhoami(t, base, access); !strings.Contains(text, client) || !strings.Contains(text, "capture") {
+	if text := callIdentify(t, base, access); !strings.Contains(text, client) || !strings.Contains(text, "capture") {
 		t.Fatal(text)
 	}
 	renew := url.Values{"grant_type": {"refresh_token"}, "client_id": {client}, "refresh_token": {refresh}}
@@ -139,7 +150,7 @@ func signIn(t *testing.T, base, client, redirect string) {
 	if status != 200 || out["refresh_token"] == refresh {
 		t.Fatalf("refresh: %d %v", status, out)
 	}
-	callWhoami(t, base, out["access_token"].(string))
+	callIdentify(t, base, out["access_token"].(string))
 	if status, _ = token(t, base, renew); status == 200 {
 		t.Fatal("a used refresh token was accepted again")
 	}

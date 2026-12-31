@@ -1,23 +1,7 @@
 # Phase 2: sign-in trial
 
-A test server for the sign-in flow. It reads no notes, has one tool (`whoami`) and keeps
-everything in memory: restarting it signs every agent out.
-
-## Run
-
-```sh
-read -rs HIVESTASH_TRIAL_PASSWORD && export HIVESTASH_TRIAL_PASSWORD   # 12+ characters
-HIVESTASH_BASE_URL=http://127.0.0.1:8795 go run ./server/cmd/signintrial
-```
-
-From another computer, forward the port: `ssh -L 8795:127.0.0.1:8795 <user>@<host>`.
-Then add `http://127.0.0.1:8795/mcp` to the agent, for example
-`claude mcp add --transport http hivestash-trial http://127.0.0.1:8795/mcp`, and sign in (`/mcp`).
-
-Agents that run in a vendor's cloud (the Claude app, ChatGPT) need a public HTTPS address.
-Set `HIVESTASH_BASE_URL` to it and proxy to `127.0.0.1:8795`.
-
-A client ID created by hand: set `HIVESTASH_CLIENT_ID` and `HIVESTASH_CLIENT_REDIRECT`.
+The sign-in flow was tried with a throwaway server that had one tool, `whoami`. Both have
+since been removed. This records what the trial found.
 
 ## Results
 

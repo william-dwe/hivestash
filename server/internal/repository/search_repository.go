@@ -13,7 +13,7 @@ import (
 // SearchRepository finds the best matches for some words among the docs given. The
 // usecase has already removed what may not be seen.
 type SearchRepository interface {
-	Search(ctx context.Context, docs []entity.Doc, query string) ([]entity.Hit, error)
+	Search(ctx context.Context, docs []entity.Document, query string) ([]entity.Hit, error)
 }
 
 type searchRepositoryImpl struct{}
@@ -21,7 +21,7 @@ type searchRepositoryImpl struct{}
 // NewSearchRepository searches with SQLite FTS5.
 func NewSearchRepository() SearchRepository { return searchRepositoryImpl{} }
 
-func (searchRepositoryImpl) Search(ctx context.Context, docs []entity.Doc, query string) ([]entity.Hit, error) {
+func (searchRepositoryImpl) Search(ctx context.Context, docs []entity.Document, query string) ([]entity.Hit, error) {
 	words := strings.Fields(query)
 	if len(words) == 0 {
 		return nil, nil
@@ -57,7 +57,7 @@ func (searchRepositoryImpl) Search(ctx context.Context, docs []entity.Doc, query
 		if err := rows.Scan(&i, &snippet); err != nil {
 			return nil, err
 		}
-		hits = append(hits, entity.Hit{Doc: docs[i], Snippet: snippet})
+		hits = append(hits, entity.Hit{Document: docs[i], Snippet: snippet})
 	}
 	return hits, rows.Err()
 }

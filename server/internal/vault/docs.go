@@ -13,8 +13,8 @@ const metaSuffix = ".meta.json"
 
 // Docs reads every page and inbox item. Anything unsure counts as sensitive, and a
 // page that cannot be parsed is left out. Symlinks are never followed.
-func Docs(dir string) ([]entity.Doc, error) {
-	var docs []entity.Doc
+func Docs(dir string) ([]entity.Document, error) {
+	var docs []entity.Document
 	var r Report
 	err := walk(&r, dir, "wiki", func(rel, p string) {
 		if !strings.HasSuffix(rel, ".md") {
@@ -28,7 +28,7 @@ func Docs(dir string) ([]entity.Doc, error) {
 		if err != nil {
 			return
 		}
-		docs = append(docs, entity.Doc{Path: rel, ID: f["id"].scalar, Title: f["title"].scalar, Type: f["type"].scalar,
+		docs = append(docs, entity.Document{Path: rel, ID: f["id"].scalar, Title: f["title"].scalar, Type: f["type"].scalar,
 			Domain: f["domain"].scalar, Status: f["status"].scalar, Verification: f["verification_status"].scalar,
 			Labels: f["labels"].list, Aliases: f["aliases"].list, Sensitive: f["sensitivity"].scalar != "normal", Text: string(b)})
 	})
@@ -48,7 +48,7 @@ func Docs(dir string) ([]entity.Doc, error) {
 			_ = json.Unmarshal(m, &c) // unreadable leaves it sensitive
 		}
 		name := filepath.Base(rel)
-		docs = append(docs, entity.Doc{Path: rel, ID: strings.TrimSuffix(name, filepath.Ext(name)), Title: name,
+		docs = append(docs, entity.Document{Path: rel, ID: strings.TrimSuffix(name, filepath.Ext(name)), Title: name,
 			Inbox: true, Sensitive: c.Sensitivity != "normal", Text: string(b)})
 	})
 	return docs, err
