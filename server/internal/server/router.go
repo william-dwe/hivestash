@@ -43,7 +43,7 @@ type Config struct {
 // through the committer on socket.
 func Tools(dir, socket string) func(*mcp.Server) {
 	documents := mcptool.NewDocumentHandler(usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{
-		KnowledgeDBReader:     repository.NewKnowledgeDBReader(dir),
+		HivestashDBReader:     repository.NewHivestashDBReader(dir),
 		SearchIndexRepository: repository.NewSearchIndexRepository(),
 		Rules:                 templates.Agents,
 	}))
@@ -124,7 +124,7 @@ func NewRouter(c Config) (http.Handler, error) {
 // NewCommitterRouter builds the committer's handler for the clone in dir.
 func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
 	h := socket.NewCommitHandler(usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{
-		KnowledgeDBWriter: repository.NewKnowledgeDBWriter(dir),
+		HivestashDBWriter: repository.NewHivestashDBWriter(dir),
 		AlertClient:       client.NewAlertClient(alertURL),
 		Push:              push,
 	}))

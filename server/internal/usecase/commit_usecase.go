@@ -23,7 +23,7 @@ type CommitUsecase interface {
 }
 
 type commitUsecaseImpl struct {
-	notes  repository.KnowledgeDBWriter
+	notes  repository.HivestashDBWriter
 	alerts client.AlertClient
 	push   bool
 	mu     sync.Mutex // one writer at a time
@@ -31,14 +31,14 @@ type commitUsecaseImpl struct {
 
 // CommitUsecaseConfig wires a CommitUsecase.
 type CommitUsecaseConfig struct {
-	KnowledgeDBWriter repository.KnowledgeDBWriter
+	HivestashDBWriter repository.HivestashDBWriter
 	AlertClient       client.AlertClient
 	Push              bool // push to origin after each commit
 }
 
 // NewCommitUsecase returns the usecase.
 func NewCommitUsecase(c CommitUsecaseConfig) CommitUsecase {
-	return &commitUsecaseImpl{notes: c.KnowledgeDBWriter, alerts: c.AlertClient, push: c.Push}
+	return &commitUsecaseImpl{notes: c.HivestashDBWriter, alerts: c.AlertClient, push: c.Push}
 }
 
 func (u *commitUsecaseImpl) Save(ctx context.Context, sub entity.Submission) (string, error) {

@@ -25,21 +25,21 @@ type KnowledgeUsecase interface {
 }
 
 type knowledgeUsecaseImpl struct {
-	knowledge repository.KnowledgeDBReader
+	knowledge repository.HivestashDBReader
 	search    repository.SearchIndexRepository
 	rules     string
 }
 
 // KnowledgeUsecaseConfig wires a KnowledgeUsecase.
 type KnowledgeUsecaseConfig struct {
-	KnowledgeDBReader     repository.KnowledgeDBReader
+	HivestashDBReader     repository.HivestashDBReader
 	SearchIndexRepository repository.SearchIndexRepository
 	Rules                 string // the generic rules every hivestash-db starts with
 }
 
 // NewKnowledgeUsecase returns the usecase.
 func NewKnowledgeUsecase(c KnowledgeUsecaseConfig) KnowledgeUsecase {
-	return &knowledgeUsecaseImpl{c.KnowledgeDBReader, c.SearchIndexRepository, c.Rules}
+	return &knowledgeUsecaseImpl{c.HivestashDBReader, c.SearchIndexRepository, c.Rules}
 }
 
 // visible returns the docs this agent may know about, with links to hidden ones removed.
