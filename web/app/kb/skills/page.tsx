@@ -1,12 +1,12 @@
 import { api, type Page } from "../../../lib";
-import { Documents, Header } from "../documents";
+import Frame from "../../frame";
+import { Documents } from "../documents";
 
 export default async function Skills() {
   const skills = (await api<Page[]>("/skills")) ?? [];
   return (
-    <>
-      <Header current="/kb/skills" />
-      <Documents pages={skills} icon="skill" empty="No skills yet. Each one is a folder in skills/ with a SKILL.md." />
-    </>
+    <Frame icon="skill" title="Skills" about="Instructions your agents can load">
+      <Documents heading="Skills" icon="skill" pages={skills} empty="No skills yet. Each one is a folder in skills/ with a SKILL.md." />
+    </Frame>
   );
 }

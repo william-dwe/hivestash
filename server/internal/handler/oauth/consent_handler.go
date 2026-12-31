@@ -41,13 +41,13 @@ func NewConsentHandler(c ConsentHandlerConfig) *ConsentHandler {
 var page = template.Must(template.New("").Parse(`<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Hivestash sign-in</title>
 <style>
-:root{color-scheme:light dark;--bg:#fdfaf6;--card:#fff;--line:rgba(15,23,42,.1);--text:#0a0a0a;--muted:#5f6672;--bad:#b91c1c}
+:root{color-scheme:light dark;--bg:#fdfaf6;--card:#fff;--line:rgba(15,23,42,.09);--text:#0a0a0a;--muted:#6b7280;--bad:#b91c1c}
 @media (prefers-color-scheme:dark){:root{--bg:#1a1a1a;--card:#262626;--line:rgba(255,255,255,.1);--text:#ededed;--muted:#9ca3af;--bad:#f87171}}
-body{margin:0;padding:8vh 1rem;background:var(--bg);color:var(--text);font:14px/1.55 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+body{margin:0;padding:8vh 1rem;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,system-ui,sans-serif;overflow-wrap:anywhere}
 main{max-width:26rem;margin:0 auto;padding:1.5rem;background:var(--card);border:1px solid var(--line);border-radius:18px}
-h1{font-size:1.4rem;margin:0 0 1rem}small{color:var(--muted)}label{display:block;margin:.35rem 0}input{accent-color:#c24a2f}
-input[type=password]{box-sizing:border-box;width:100%;height:2.5rem;margin-top:.3rem;padding:0 1rem;border:1px solid var(--line);border-radius:999px;background:transparent;color:inherit;font:inherit}
-button{width:100%;height:2.5rem;margin-top:.5rem;border:0;border-radius:999px;background:#c24a2f;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+h1{font-size:1.4rem;margin:0 0 1rem}small{color:var(--muted)}label{display:block;margin:.35rem 0}input{accent-color:#f5b301}
+input[type=password]{box-sizing:border-box;width:100%;height:2.5rem;margin-top:.3rem;padding:0 1rem;border:1px solid var(--line);border-radius:14px;background:rgba(127,127,127,.08);color:inherit;font:inherit}
+button{width:100%;height:36px;margin-top:.5rem;border:0;border-radius:99px;background:#f5b301;color:#231900;font:inherit;font-weight:600;cursor:pointer}
 [role=alert]{color:var(--bad)}
 </style>
 <main>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { api, type Page } from "../../lib";
 import Badges from "../badges";
+import Frame from "../frame";
 import Note from "./note";
 
 // Settings at the top of a note, as "key: value" lines between --- marks.
@@ -28,10 +29,15 @@ export default async function Read({ searchParams }: { searchParams: Promise<{ i
   const source = view === "source";
   const href = (v?: string) => `/page?${new URLSearchParams({ id, ...(v && { view: v }) })}`;
   return (
-    <>
-      <div className="heading">
-        <h1>{page.title || page.id}<Badges page={page} /></h1>
-        <p>{page.path}</p>
+    <Frame icon={page.inbox ? "inbox" : page.type === "skill" ? "skill" : "book"} title={page.title || page.id} about={page.path}>
+      <div className="toolbar">
+        <Link href={page.inbox ? "/kb/inbox" : page.type === "skill" ? "/kb/skills" : "/kb"}>← Back</Link>
+        <Badges page={page} />
+        <span className="grow" />
+        <div className="segmented">
+          <Link href={href()} aria-current={!source}>Formatted</Link>
+          <Link href={href("source")} aria-current={source}>Source</Link>
+        </div>
       </div>
       {!source && props.length > 0 && (
         <dl className="card props">
@@ -40,16 +46,9 @@ export default async function Read({ searchParams }: { searchParams: Promise<{ i
           ))}
         </dl>
       )}
-      <div className="toolbar">
-        <Link href={page.inbox ? "/kb/inbox" : page.type === "skill" ? "/kb/skills" : "/kb"}>← Back</Link>
-        <div className="chips" style={{ margin: 0 }}>
-          <Link href={href()} className="chip" aria-current={!source}>Formatted</Link>
-          <Link href={href("source")} className="chip" aria-current={source}>Source</Link>
-        </div>
-      </div>
       <article className="card">
         {source ? <pre style={{ margin: 0 }}>{page.text}</pre> : <Note text={body} find={(n) => names.get(n.trim().toLowerCase())} />}
       </article>
-    </>
+    </Frame>
   );
 }

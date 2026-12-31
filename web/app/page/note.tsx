@@ -60,5 +60,5 @@ export default function Note({ text, find }: { text: string; find: Find }) {
       out.push(<p key={key} style={{ whiteSpace: "pre-line" }}>{inline([line, ...rest].join("\n"), find)}</p>);
     }
   }
-  return <div className="note">{out}</div>;
+  return <div className="prose">{out}</div>;
 }

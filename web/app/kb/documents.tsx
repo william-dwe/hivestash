@@ -1,47 +1,43 @@
 import Link from "next/link";
 import type { Page } from "../../lib";
 import Badges from "../badges";
-import Icon from "../icons";
+import Icon, { type IconName } from "../icons";
 
-const tabs = [
-  { href: "/kb", label: "Wiki" },
-  { href: "/kb/inbox", label: "Inbox" },
-  { href: "/kb/skills", label: "Skills" },
-];
-
-export function Header({ current }: { current: string }) {
+// One card holding a table of notes. "columns" adds to the note's own column.
+export function Documents({ heading, icon, pages, empty, columns = [], form }: {
+  heading: string; icon: IconName; pages: Page[]; empty: string;
+  columns?: { label: string; value: (p: Page) => React.ReactNode }[]; form?: React.ReactNode;
+}) {
   return (
-    <>
-      <div className="heading">
-        <h1>Knowledge Base</h1>
-        <p>What your agents know: wiki pages, notes waiting to be processed, and skills.</p>
+    <section className="card">
+      <div className="card-head">
+        <h2 className="with-icon"><Icon name={icon} />{heading} <span className="count">{pages.length}</span></h2>
+        {form}
       </div>
-      <nav className="tabs" aria-label="Knowledge Base">
-        {tabs.map((t) => (
-          <Link key={t.href} href={t.href} aria-current={t.href === current ? "page" : undefined}>{t.label}</Link>
-        ))}
-      </nav>
-    </>
+      {pages.length === 0 ? (
+        <p className="empty">{empty}</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Name</th>{columns.map((c) => <th key={c.label}>{c.label}</th>)}</tr>
+            </thead>
+            <tbody>
+              {pages.map((p) => (
+                <tr key={p.path}>
+                  <td className="main">
+                    <Link className="title" href={`/page?id=${encodeURIComponent(p.id)}`}>{p.title || p.id}</Link>
+                    <div className="muted">{p.snippet || p.path}</div>
+                  </td>
+                  {columns.map((c) => <td key={c.label}>{c.value(p)}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
-export function Documents({ pages, icon, empty }: { pages: Page[]; icon: "pages" | "inbox" | "skill"; empty: string }) {
-  return (
-    <div className="card" style={{ padding: 0 }}>
-      {pages.length === 0 && <div className="empty">{empty}</div>}
-      <ul className="list">
-        {pages.map((p) => (
-          <li key={p.path}>
-            <span className="icon"><Icon name={icon} /></span>
-            <div className="grow">
-              <Link className="title" href={`/page?id=${encodeURIComponent(p.id)}`}>{p.title || p.id}</Link>
-              <Badges page={p} />
-              <div className="meta">{p.inbox || p.type === "skill" ? p.path : `${p.type} · ${p.domain} · ${p.verification}`}</div>
-              {p.snippet && <div>{p.snippet}</div>}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+export const state = { label: "State", value: (p: Page) => <Badges page={p} /> };
