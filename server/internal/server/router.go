@@ -132,6 +132,7 @@ func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
 	}))
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /capture", h.Save)
+	mux.HandleFunc("POST /verify", h.Verify)
 	return mux
 }
 
@@ -140,6 +141,7 @@ type AdminPanelConfig struct {
 	Dir, Database          string // the hivestash-db and the private address's sign-in records
 	Password, PasswordHash string
 	URL                    string // the private address agents connect to
+	Socket                 string // the committer's socket
 }
 
 // NewAdminPanelRouter builds the panel API.
@@ -153,6 +155,7 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 		HivestashDBReader:     repository.NewHivestashDBReader(c.Dir),
 		SearchIndexRepository: repository.NewSearchIndexRepository(),
 		AgentRepository:       repository.NewAgentRepository(c.Database),
+		CommitterClient:       client.NewCommitterClient(c.Socket),
 	})
 	sessions := adminpanel.NewSessionHandler(panel)
 	documents := adminpanel.NewDocumentHandler(panel)
@@ -164,7 +167,7 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 	mux.HandleFunc("GET /page", sessions.SignedIn(documents.Page))
 	mux.HandleFunc("GET /agents", sessions.SignedIn(agents.Agents))
 	mux.HandleFunc("POST /revoke", sessions.SignedIn(agents.Revoke))
-	mux.HandleFunc("GET /skills", sessions.SignedIn(documents.Skills))
+	mux.HandleFunc("POST /verify", sessions.SignedIn(documents.Verify))
 	mux.HandleFunc("POST /keys", sessions.SignedIn(agents.CreateKey))
 	mux.HandleFunc("POST /permission", sessions.SignedIn(agents.SetPermission))
 	mux.HandleFunc("GET /endpoint", sessions.SignedIn(agents.Endpoint(c.URL)))

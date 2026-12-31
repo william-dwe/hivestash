@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { api, type Page } from "../../lib";
+import { verify } from "../../actions";
 import Badges from "../badges";
 import Frame from "../frame";
+import Icon from "../icons";
+import { Confirm } from "../keys/forms";
+import { list } from "../kb/documents";
 import Note from "./note";
 
 // Settings at the top of a note, as "key: value" lines between --- marks.
@@ -18,26 +22,54 @@ function split(text: string): { fields: [string, string][]; body: string } {
 
 const shown = ["name", "description", "type", "domain", "status", "verification_status", "sensitivity", "updated", "date", "source", "author", "labels"];
 
-export default async function Read({ searchParams }: { searchParams: Promise<{ id?: string; view?: string }> }) {
-  const { id = "", view } = await searchParams;
+export default async function Read({ searchParams }: { searchParams: Promise<{ id?: string; view?: string; error?: string }> }) {
+  const { id = "", view, error } = await searchParams;
   const page = await api<Page>(`/page?id=${encodeURIComponent(id)}`);
   if (!page) notFound();
-  const all = (await api<Page[]>("/pages?q=")) ?? [];
+  const all = await list("wiki", "");
   const names = new Map(all.flatMap((p) => [p.title, p.path.split("/").pop()!.replace(/\.md$/, "")].map((n) => [n.toLowerCase(), p.id] as const)));
   const { fields, body } = split(page.text ?? "");
-  const props = fields.filter(([k, v]) => shown.includes(k) && v && v !== "[]");
+  const raw = page.path.startsWith("raw/") || page.inbox;
+  const origin: [string, string][] = [["source", page.source ?? ""], ["author", page.author ?? ""], ["date", page.date ?? ""]];
+  const props = [...fields, ...(raw ? origin : [])].filter(([k, v]) => shown.includes(k) && v && v !== "[]");
+  const wiki = page.path.startsWith("wiki/");
+  const verified = page.verification === "verified";
+  const back = wiki ? "/kb/wiki" : raw ? "/kb/raw" : "/kb/skills";
   const source = view === "source";
   const href = (v?: string) => `/page?${new URLSearchParams({ id, ...(v && { view: v }) })}`;
   return (
-    <Frame icon={page.inbox ? "inbox" : page.type === "skill" ? "skill" : "book"} title={page.title || page.id} about={page.path}>
+    <Frame icon={wiki ? "pages" : raw ? "inbox" : "skill"} title={page.title || page.id} about={page.path}>
+      {error && (
+        <p className="alert" role="alert">
+          {error === "changed" ? "The page changed while you were reading it. Read it again before verifying." : "That could not be saved."}
+        </p>
+      )}
       <div className="toolbar">
-        <Link href={page.inbox ? "/kb/inbox" : page.type === "skill" ? "/kb/skills" : "/kb"}>← Back</Link>
+        <Link href={back}>← Back</Link>
+        {wiki && <span className={verified ? "badge good" : "badge"}>{page.verification || "unverified"}</span>}
         <Badges page={page} />
         <span className="grow" />
         <div className="segmented">
           <Link href={href()} aria-current={!source}>Formatted</Link>
           <Link href={href("source")} aria-current={source}>Source</Link>
         </div>
+        {wiki && (
+          <form action={verify}>
+            <input type="hidden" name="id" value={page.id} />
+            <input type="hidden" name="version" value={page.version} />
+            <input type="hidden" name="verified" value={String(!verified)} />
+            {verified ? (
+              <Confirm title="Mark as unverified?" text="The page goes back to waiting for your review." action="Mark unverified">
+                Mark unverified
+              </Confirm>
+            ) : (
+              <Confirm title="Verify this page?" tone="primary" action="Verify"
+                text="You confirm the whole page as it reads now. Check its sources first.">
+                <Icon name="check" />Mark verified
+              </Confirm>
+            )}
+          </form>
+        )}
       </div>
       {!source && props.length > 0 && (
         <dl className="card props">
@@ -47,7 +79,7 @@ export default async function Read({ searchParams }: { searchParams: Promise<{ i
         </dl>
       )}
       <article className="card">
-        {source ? <pre style={{ margin: 0 }}>{page.text}</pre> : <Note text={body} find={(n) => names.get(n.trim().toLowerCase())} />}
+        {!page.text ? <p className="empty">This file is not text, so it cannot be shown here.</p> : source ? <pre style={{ margin: 0 }}>{page.text}</pre> : <Note text={body} find={(n) => names.get(n.trim().toLowerCase())} />}
       </article>
     </Frame>
   );

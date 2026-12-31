@@ -35,7 +35,7 @@ func TestPanelNeedsTheOwner(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}
-	for _, path := range []string{"/pages", "/page?id=ledger", "/agents"} {
+	for _, path := range []string{"/pages?kind=wiki", "/page?id=ledger", "/agents"} {
 		for _, session := range []string{"", "guess"} {
 			if code, out := do("GET", path, session, ""); code != http.StatusUnauthorized || strings.Contains(out, "lighthouse") {
 				t.Error(path, code, out)
@@ -47,14 +47,14 @@ func TestPanelNeedsTheOwner(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(out), &in) != nil || in.Session == "" {
 		t.Fatal(code, out)
 	}
-	if code, out := do("GET", "/pages?q=lighthouse", in.Session, ""); code != 200 || !strings.Contains(out, "Ledger") {
+	if code, out := do("GET", "/pages?kind=wiki&q=lighthouse", in.Session, ""); code != 200 || !strings.Contains(out, "Ledger") {
 		t.Error("search:", code, out)
 	}
 	if code, out := do("GET", "/page?id=ledger", in.Session, ""); code != 200 || !strings.Contains(out, "lighthouse money") {
 		t.Error("read:", code, out)
 	}
 	do("POST", "/logout", in.Session, "")
-	if code, _ := do("GET", "/pages", in.Session, ""); code != 401 {
+	if code, _ := do("GET", "/pages?kind=wiki", in.Session, ""); code != 401 {
 		t.Error("still signed in after logout:", code)
 	}
 	for range 5 {

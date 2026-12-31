@@ -1,12 +1,9 @@
-import { api, type Page } from "../../../lib";
-import Frame from "../../frame";
-import { Documents } from "../documents";
+import Documents, { list } from "../documents";
 
-export default async function Skills() {
-  const skills = (await api<Page[]>("/skills")) ?? [];
+export default async function Skills({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { q = "" } = await searchParams;
   return (
-    <Frame icon="skill" title="Skills" about="Instructions your agents can load">
-      <Documents heading="Skills" icon="skill" pages={skills} empty="No skills yet. Each one is a folder in skills/ with a SKILL.md." />
-    </Frame>
+    <Documents path="/kb/skills" title="Skills" about="Instructions your agents can load" icon="skill"
+      pages={await list("skill", q)} q={q} empty="No skills yet. Each one is a folder in skills/ with a SKILL.md." />
   );
 }

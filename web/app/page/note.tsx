@@ -9,7 +9,7 @@ function inline(text: string, find: Find) {
     if (i % 2 === 0) return part;
     if (part.startsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
     if (part.startsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
-    if (part.startsWith("[src:")) return <span key={i} className="cite" title={part.slice(5, -1)}>source {part.slice(5, 11)}</span>;
+    if (part.startsWith("[src:")) return <Link key={i} className="cite" title="Read the original" href={`/page?id=${part.slice(5, 21)}`}>source {part.slice(5, 11)}</Link>;
     const [name, label = name] = part.slice(2, -2).split("|");
     const id = find(name);
     return id ? <Link key={i} href={`/page?id=${encodeURIComponent(id)}`}>{label}</Link> : part;

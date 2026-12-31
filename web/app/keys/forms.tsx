@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { createKey, type Made } from "../../actions";
+import { createKey, setPermission, type Made } from "../../actions";
 import Icon from "../icons";
 
 export function Secret({ value }: { value: string }) {
@@ -17,19 +17,79 @@ export function Secret({ value }: { value: string }) {
   );
 }
 
+// A key in a row: masked until asked for, as in Hivellama.
+export function KeyValue({ name, value }: { name: string; value: string }) {
+  const [shown, setShown] = useState(false);
+  const [done, setDone] = useState(false);
+  return (
+    <div className="keybox">
+      <code>{shown ? value : `${value.slice(0, 8)}${"•".repeat(12)}${value.slice(-4)}`}</code>
+      <button type="button" className="btn ghost icon" aria-label={`${shown ? "Hide" : "Show"} the key of ${name}`}
+        title={shown ? "Hide" : "Show"} onClick={() => setShown(!shown)}>
+        <Icon name="eye" />
+      </button>
+      <button type="button" className="btn ghost icon" aria-label={`Copy the key of ${name}`} title={done ? "Copied" : "Copy"}
+        onClick={() => navigator.clipboard.writeText(value).then(() => setDone(true), () => setShown(true))}>
+        <Icon name={done ? "check" : "copy"} />
+      </button>
+    </div>
+  );
+}
+
+const choices = {
+  save: "save: add notes only",
+  capture: "capture: add and read",
+  "capture+sensitive": "capture + sensitive notes",
+  maintain: "maintain: everything",
+  "maintain+sensitive": "maintain + sensitive notes",
+};
+
+export function Permission({ label, value, onChange }: { label: string; value: string; onChange?: (next: string) => void }) {
+  return (
+    <select name="permission" aria-label={label} defaultValue={value} onChange={onChange && ((e) => onChange(e.target.value))}>
+      {Object.entries(choices).map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+    </select>
+  );
+}
+
+// Choosing another permission asks first, and is put back if refused.
+export function ChangePermission({ client, name, value }: { client: string; name: string; value: string }) {
+  const form = useRef<HTMLFormElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [next, setNext] = useState(value);
+  return (
+    <form ref={form} action={setPermission}>
+      <input type="hidden" name="client" value={client} />
+      <Permission label={`Permission of ${name}`} value={value} onChange={(v) => { setNext(v); dialog.current?.showModal(); }} />
+      <dialog ref={dialog} className="dialog" aria-label={`Change what ${name} may do?`} onClose={() => form.current?.reset()}>
+        <div className="stack">
+          <h3>Change what {name} may do?</h3>
+          <p>From its next request: <strong>{choices[next as keyof typeof choices]}</strong>.</p>
+          <div className="buttons">
+            <button type="button" autoFocus className="btn secondary" onClick={() => dialog.current?.close()}>Cancel</button>
+            <button type="button" className="btn primary" onClick={() => { form.current?.requestSubmit(); }}>Change</button>
+          </div>
+        </div>
+      </dialog>
+    </form>
+  );
+}
+
 // A button that asks in a popup before its form is sent.
-export function Confirm({ title, text, action, children }: { title: string; text: string; action: string; children: React.ReactNode }) {
+export function Confirm({ title, text, action, tone = "danger", children }: {
+  title: string; text: string; action: string; tone?: "danger" | "primary"; children: React.ReactNode;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <button type="button" className="btn danger small" onClick={() => dialog.current?.showModal()}>{children}</button>
+      <button type="button" className={`btn ${tone} small`} onClick={() => dialog.current?.showModal()}>{children}</button>
       <dialog ref={dialog} className="dialog" aria-label={title}>
         <div className="stack">
           <h3>{title}</h3>
           <p>{text}</p>
           <div className="buttons">
             <button type="button" autoFocus className="btn secondary" onClick={() => dialog.current?.close()}>Cancel</button>
-            <button className="btn danger">{action}</button>
+            <button className={`btn ${tone}`}>{action}</button>
           </div>
         </div>
       </dialog>
@@ -78,16 +138,9 @@ export function CreateKey({ url }: { url: string }) {
   const [seen, setSeen] = useState("");
   return (
     <>
-      <form action={create} className="inline-form">
-        <input name="name" placeholder="Agent name" aria-label="Agent name" maxLength={60} required />
-        <select name="permission" aria-label="Permission of the new key" defaultValue="capture">
-          <option value="save">save: add notes only</option>
-          <option value="capture">capture: add and read</option>
-          <option value="maintain">maintain: everything</option>
-        </select>
-        <label className="switch" title="The agent's model provider will receive them">
-          <input type="checkbox" role="switch" name="sensitive" />sensitive notes
-        </label>
+      <form action={create} className="inline-form end">
+        <input name="name" placeholder="new-key-name" aria-label="New key name" maxLength={60} required />
+        <Permission label="Permission of the new key" value="capture" />
         <button className="btn primary" disabled={busy}><Icon name="plus" />Create key</button>
       </form>
       {made.error && <p className="alert" role="alert">{made.error}</p>}

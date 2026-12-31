@@ -78,7 +78,7 @@ func TestKeys(t *testing.T) {
 		Key          bool
 		Scopes       []string
 	}
-	if json.Unmarshal([]byte(out), &list) != nil || len(list) != 1 || !list[0].Key || list[0].Name != "writer" || strings.Contains(out, in.Key) {
+	if json.Unmarshal([]byte(out), &list) != nil || len(list) != 1 || !list[0].Key || list[0].Name != "writer" || !strings.Contains(out, in.Key) {
 		t.Fatal(out)
 	}
 	id := list[0].Client
@@ -99,7 +99,7 @@ func TestKeys(t *testing.T) {
 	if code, _ := do(mcp, "POST", "/mcp", in.Key, search); code != 401 {
 		t.Error("revoked key accepted:", code)
 	}
-	if code, out := do(panel, "GET", "/skills", session, ""); code != 200 || !strings.Contains(out, "tidy") {
+	if code, out := do(panel, "GET", "/pages?kind=skill", session, ""); code != 200 || !strings.Contains(out, "tidy") {
 		t.Error("skills:", code, out)
 	}
 	if code, out := do(panel, "GET", "/page?id=skill-tidy", session, ""); code != 200 || !strings.Contains(out, "sweep") {

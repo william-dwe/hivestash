@@ -19,6 +19,7 @@ import (
 // HivestashDBReader reads a hivestash-db.
 type HivestashDBReader interface {
 	Docs() ([]entity.Document, error)
+	Raw() ([]entity.Document, error)
 	Skills() ([]entity.Document, error)
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
 }
@@ -30,6 +31,8 @@ func NewHivestashDBReader(dir string) HivestashDBReader { return hivestashDBRead
 
 func (r hivestashDBReaderImpl) Docs() ([]entity.Document, error) { return vault.Docs(r.dir) }
 
+func (r hivestashDBReaderImpl) Raw() ([]entity.Document, error) { return vault.Raw(r.dir) }
+
 func (r hivestashDBReaderImpl) Skills() ([]entity.Document, error) { return vault.Skills(r.dir) }
 
 func (r hivestashDBReaderImpl) OwnRules() (string, error) {
@@ -40,13 +43,17 @@ func (r hivestashDBReaderImpl) OwnRules() (string, error) {
 	return string(b), err
 }
 
-// HivestashDBWriter writes notes into a hivestash-db. It does not lock; its caller does.
+// HivestashDBWriter writes into a hivestash-db. It does not lock; its caller does.
 type HivestashDBWriter interface {
 	MaxBytes() (int64, error)
 	// Find returns the id of a note this author already saved under the request key, or "".
 	Find(author, requestKey string) string
 	// Add writes the note to inbox/ and commits just its two files.
 	Add(ctx context.Context, id, date string, sub entity.Submission) error
+	// Docs reads the pages and inbox notes as they are now.
+	Docs() ([]entity.Document, error)
+	// Rewrite replaces a page that Docs listed and commits just that file.
+	Rewrite(ctx context.Context, path, text, message string) error
 	Push(ctx context.Context) error
 }
 
@@ -115,6 +122,18 @@ func (r hivestashDBWriterImpl) Add(ctx context.Context, id, date string, sub ent
 	}
 	// The secret scan has already run; the hook would also refuse notes while any page is invalid.
 	return r.git(ctx, append([]string{"commit", "--no-verify", "-q", "-m", "capture " + id, "--"}, files...)...)
+}
+
+func (r hivestashDBWriterImpl) Docs() ([]entity.Document, error) { return vault.Docs(r.dir) }
+
+func (r hivestashDBWriterImpl) Rewrite(ctx context.Context, path, text, message string) error {
+	if err := os.WriteFile(filepath.Join(r.dir, path), []byte(text), 0o640); err != nil {
+		return err
+	}
+	if err := r.git(ctx, "add", "--", path); err != nil {
+		return err
+	}
+	return r.git(ctx, "commit", "--no-verify", "-q", "-m", message, "--", path)
 }
 
 func (r hivestashDBWriterImpl) Push(ctx context.Context) error {

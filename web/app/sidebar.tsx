@@ -7,7 +7,8 @@ import { logout } from "../actions";
 import Icon from "./icons";
 
 const kb = [
-  { href: "/kb/inbox", label: "Inbox", icon: "inbox" as const },
+  { href: "/kb/raw", label: "Raw", icon: "inbox" as const },
+  { href: "/kb/wiki", label: "Wiki", icon: "pages" as const },
   { href: "/kb/skills", label: "Skills", icon: "skill" as const },
 ];
 
@@ -36,7 +37,7 @@ export default function Sidebar() {
         <nav aria-label="Main">
           <Link {...link("/keys")}><Icon name="link" />Endpoint &amp; Key</Link>
           <div className="nav-group">
-            <Link {...link("/kb")} aria-current={inKb ? "page" : undefined}>
+            <Link {...link("/kb/wiki")} aria-current={inKb ? "page" : undefined}>
               <Icon name="book" />Knowledge Base
               <span className="chevron"><Icon name="chevron" /></span>
             </Link>

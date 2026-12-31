@@ -22,9 +22,23 @@ docker compose exec serve hivestash revoke /state/private.db <client id>
 ## Keys
 
 The web app can make a key for one agent use, with its own name and permission, under
-"Endpoint & Key". A key is shown once, stored as a hash, sent as `Authorization: Bearer hsk_...`,
-and accepted on the private address only. It does not expire: revoke it when the use ends.
-Apps that sign in with the owner password work as before. Keys are an addition to the spec.
+"Endpoint & Key". It is sent as `Authorization: Bearer hsk_...` and accepted on the private
+address only. It does not expire: revoke it when the use ends. Apps that sign in with the owner
+password work as before. Keys are an addition to the spec.
+
+The owner can show and copy a key again, so the private sign-in database holds the keys
+themselves as well as their hashes. This departs from the spec, which keeps tokens only as
+hashes: anyone who gets that file, or a signed-in panel session, can read every key.
+
+## Knowledge Base
+
+The web app lists and searches three kinds of document: raw (originals in `raw/` and notes
+still in `inbox/`), wiki and skills. The owner can mark a wiki page verified or unverified.
+The committer writes that, changes only the three verification fields, commits only that page,
+and refuses if the page is not the version the owner read.
+
+The spec wants a passkey for this (see "Approval"), which is not built. Until it is, whoever
+controls the `serve` container can mark pages verified.
 
 ## Acceptance
 

@@ -27,6 +27,8 @@ func fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case errors.Is(err, errorlist.ErrNoSuchPage):
 		status = http.StatusNotFound
+	case errors.Is(err, errorlist.ErrChanged):
+		status = http.StatusConflict
 	}
 	http.Error(w, http.StatusText(status), status)
 }

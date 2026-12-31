@@ -8,8 +8,9 @@ export const COOKIE = "hivestash_session";
 export type Page = {
   id: string; title: string; type: string; domain: string; path: string; verification: string;
   sensitive: boolean; inbox: boolean; snippet?: string; text?: string;
+  source?: string; author?: string; date?: string; version?: string;
 };
-export type Agent = { client: string; name: string; since: string; scopes: string[]; key: boolean; used?: string };
+export type Agent = { client: string; name: string; since: string; scopes: string[]; key: boolean; used?: string; token?: string };
 
 export async function api<T>(path: string, body?: unknown): Promise<T | null> {
   const session = (await cookies()).get(COOKIE)?.value;

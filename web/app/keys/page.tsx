@@ -1,8 +1,8 @@
 import { api, type Agent } from "../../lib";
-import { revoke, setPermission } from "../../actions";
+import { revoke } from "../../actions";
 import Frame from "../frame";
 import Icon, { type IconName } from "../icons";
-import { Confirm, CreateKey, Secret } from "./forms";
+import { ChangePermission, Confirm, CreateKey, KeyValue, Secret } from "./forms";
 
 const when = (at: string) => at.slice(0, 16).replace("T", " ");
 const permissions = ["save", "capture", "maintain"];
@@ -10,23 +10,19 @@ const permissions = ["save", "capture", "maintain"];
 function Row({ a }: { a: Agent }) {
   const permission = permissions.find((p) => a.scopes.includes(p)) ?? "";
   const sensitive = a.scopes.includes("sensitive");
+  const choice = permission !== "save" && sensitive ? `${permission}+sensitive` : permission;
   return (
     <div className="key-row">
-      <div className="grow">
+      <div className="who">
         <strong>{a.name || "unnamed"}</strong>
         <div className="muted">
-          {a.key ? `Created ${when(a.since)} · ${a.used ? `last used ${when(a.used)}` : "never used"}` : `${a.client} · last renewed ${when(a.since)}`}
+          {a.key ? (a.used ? `used ${when(a.used)}` : "never used") : `${a.client} · renewed ${when(a.since)}`}
         </div>
       </div>
+      {a.key && <KeyValue name={a.name} value={a.token ?? ""} />}
+      <span className="grow" />
       {a.key ? (
-        <form action={setPermission} className="inline-form" key={a.scopes.join()}>
-          <input type="hidden" name="client" value={a.client} />
-          <select name="permission" aria-label={`Permission of ${a.name}`} defaultValue={permission}>
-            {permissions.map((p) => <option key={p}>{p}</option>)}
-          </select>
-          <label className="switch"><input type="checkbox" role="switch" name="sensitive" defaultChecked={sensitive} />sensitive</label>
-          <button className="btn secondary small">Save</button>
-        </form>
+        <ChangePermission key={choice} client={a.client} name={a.name} value={choice} />
       ) : (
         <>
           <span className={permission === "maintain" ? "badge warn" : "badge"}>{permission}</span>

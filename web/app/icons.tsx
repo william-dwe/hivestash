@@ -7,6 +7,8 @@ const paths = {
   book: "M4 5a3 3 0 0 1 3-2h13v15H7a3 3 0 0 0-3 3z M4 21V5 M8 7h8",
   inbox: "M4 13l2-8h12l2 8v6H4z M4 13h5l1 2h4l1-2h5",
   skill: "M13 3 5 14h6l-1 7 8-11h-6z",
+  pages: "M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h7",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   chevron: "M9 6l6 6-6 6",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
   check: "M5 13l4 4L19 7",

@@ -9,8 +9,9 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/entity"
 )
 
-// Keys share the sign-in database. Only their hashes are kept.
-const keyTable = `CREATE TABLE IF NOT EXISTS keys(id TEXT PRIMARY KEY, name TEXT, hash TEXT UNIQUE, scopes TEXT,
+// Keys share the sign-in database. A key is found by its hash; the key itself is kept too,
+// so that the owner can read it again in the panel.
+const keyTable = `CREATE TABLE IF NOT EXISTS keys(id TEXT PRIMARY KEY, name TEXT, hash TEXT UNIQUE, token TEXT, scopes TEXT,
 	created INTEGER, used INTEGER NOT NULL DEFAULT 0)`
 
 const keyColumns = "SELECT id, name, scopes, created, used FROM keys"
@@ -54,7 +55,16 @@ func keys(db *sql.DB) ([]entity.Agent, error) {
 		}
 		list = append(list, a)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Only this list carries the keys themselves; signing in never reads them.
+	for i, a := range list {
+		if err := db.QueryRow("SELECT token FROM keys WHERE id = ?", a.ClientID).Scan(&list[i].Token); err != nil {
+			return nil, err
+		}
+	}
+	return list, nil
 }
 
 func (r agentRepositoryImpl) AddKey(a entity.Agent, hash string) error {
@@ -67,8 +77,8 @@ func (r agentRepositoryImpl) AddKey(a entity.Agent, hash string) error {
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec("INSERT INTO keys(id, name, hash, scopes, created) VALUES(?, ?, ?, ?, ?)",
-		a.ClientID, a.Name, hash, string(scopes), a.Since.Unix())
+	_, err = db.Exec("INSERT INTO keys(id, name, hash, token, scopes, created) VALUES(?, ?, ?, ?, ?, ?)",
+		a.ClientID, a.Name, hash, a.Token, string(scopes), a.Since.Unix())
 	return err
 }
 

@@ -24,6 +24,8 @@ type Agent struct {
 	// Key is set for a key the owner made; Used is when it was last used.
 	Key  bool       `json:"key"`
 	Used *time.Time `json:"used,omitempty"`
+	// Token is the key itself, filled only in the owner's list.
+	Token string `json:"token,omitempty"`
 }
 
 func (a Agent) has(scopes ...string) bool {

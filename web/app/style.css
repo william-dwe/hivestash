@@ -181,6 +181,15 @@ a { color: var(--accent); }
 .count { margin-left: .35rem; padding: 0 .45rem; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
 
 /* Only Hivestash */
+.inline-form.end { margin-left: auto; justify-content: flex-end; }
+.card-head .inline-form input { width: 12rem; }
+.who { width: 10rem; overflow-wrap: anywhere; }
+.who strong { display: block; }
+.who .muted { font-size: 12px; }
+.keybox { display: flex; align-items: center; gap: .25rem; min-width: 0; }
+.keybox code { padding: .45rem .7rem; border-radius: 12px; background: var(--inset); border: 1px solid var(--border); }
+a.cite { text-decoration: none; }
+a.cite:hover { color: var(--accent); border-color: var(--accent); }
 .segmented a { border-radius: 99px; padding: .3rem .9rem; color: var(--muted); font-weight: 600; text-decoration: none; }
 .segmented a[aria-current=true] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 .theme .sun, :root.dark .theme .moon { display: none; }
@@ -216,6 +225,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--inset); 
   .shell { flex-direction: column; height: auto; min-height: 100dvh; }
   .sidebar { position: sticky; top: .5rem; z-index: 10; width: auto; border-radius: 18px; background: var(--surface); }
   .lights { display: none; }
+  .inline-form.end { margin-left: 0; justify-content: flex-start; }
   .brand { padding: .6rem .85rem; }
   .burger { display: inline-flex; }
   .menu { display: none; padding-top: .5rem; border-top: 1px solid var(--border); }

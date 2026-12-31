@@ -60,7 +60,7 @@ func Serve() error {
 	if addr := os.Getenv("HIVESTASH_PANEL_ADDR"); addr != "" {
 		router, err := NewAdminPanelRouter(AdminPanelConfig{Dir: db, Database: filepath.Join(state, "private.db"),
 			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"), PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
-			URL: os.Getenv("HIVESTASH_PRIVATE_URL")})
+			URL: os.Getenv("HIVESTASH_PRIVATE_URL"), Socket: socket})
 		if err != nil {
 			return fmt.Errorf("panel: %w", err)
 		}

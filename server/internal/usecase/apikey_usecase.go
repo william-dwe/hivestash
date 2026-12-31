@@ -33,7 +33,7 @@ func keyScopes(permission string, sensitive bool) ([]string, error) {
 	return scopes, nil
 }
 
-// CreateKey makes a key for one agent. The key is returned here and never again.
+// CreateKey makes a key for one agent. The owner can read it again in the list of agents.
 func (u *adminPanelUsecaseImpl) CreateKey(name, permission string, sensitive bool) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 60 || strings.ContainsFunc(name, unicode.IsControl) {
@@ -52,7 +52,7 @@ func (u *adminPanelUsecaseImpl) CreateKey(name, permission string, sensitive boo
 	}
 	key := KeyPrefix + rand.Text() + rand.Text()
 	err = u.agents.AddKey(entity.Agent{ClientID: "key-" + strings.ToLower(rand.Text()[:10]), Name: name, Since: time.Now(),
-		Scopes: scopes}, hashKey(key))
+		Scopes: scopes, Token: key}, hashKey(key))
 	if err != nil {
 		return "", errorlist.ErrAgents
 	}

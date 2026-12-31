@@ -24,13 +24,19 @@ export async function revoke(form: FormData) {
   revalidatePath("/keys");
 }
 
+// The dropdown's value is a permission, with "+sensitive" when sensitive notes are included.
+function chosen(form: FormData) {
+  const [permission, extra] = String(form.get("permission") ?? "").split("+");
+  return { permission, sensitive: extra === "sensitive" };
+}
+
 export type Made = { key?: string; name?: string; error?: string };
 
 export async function createKey(_: Made, form: FormData): Promise<Made> {
   const name = String(form.get("name") ?? "").trim();
   try {
     const res = await api<{ key: string }>("/keys", {
-      name, permission: String(form.get("permission") ?? ""), sensitive: form.get("sensitive") === "on",
+      name, ...chosen(form),
     });
     revalidatePath("/keys");
     return { key: res?.key, name };
@@ -42,8 +48,19 @@ export async function createKey(_: Made, form: FormData): Promise<Made> {
 
 export async function setPermission(form: FormData) {
   await api("/permission", {
-    client: String(form.get("client") ?? ""), permission: String(form.get("permission") ?? ""),
-    sensitive: form.get("sensitive") === "on",
+    client: String(form.get("client") ?? ""), ...chosen(form),
   });
   revalidatePath("/keys");
+}
+
+export async function verify(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  let failed = "";
+  try {
+    await api("/verify", { id, version: String(form.get("version") ?? ""), verified: form.get("verified") === "true" });
+  } catch (e) {
+    unstable_rethrow(e);
+    failed = String(e).includes("409") ? "changed" : "failed";
+  }
+  redirect(`/page?${new URLSearchParams({ id, ...(failed && { error: failed }) })}`);
 }
