@@ -24,4 +24,5 @@ var (
 var (
 	ErrNotSignedIn = errors.New("sign in")
 	ErrAgents      = errors.New("cannot read sign-ins")
+	ErrBadKey      = errors.New("give a name and a permission")
 )

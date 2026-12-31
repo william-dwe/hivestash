@@ -15,7 +15,7 @@ function split(text: string): { fields: [string, string][]; body: string } {
   return { fields, body: text.slice(m[0].length) };
 }
 
-const shown = ["type", "domain", "status", "verification_status", "sensitivity", "updated", "date", "source", "author", "labels"];
+const shown = ["name", "description", "type", "domain", "status", "verification_status", "sensitivity", "updated", "date", "source", "author", "labels"];
 
 export default async function Read({ searchParams }: { searchParams: Promise<{ id?: string; view?: string }> }) {
   const { id = "", view } = await searchParams;
@@ -41,7 +41,7 @@ export default async function Read({ searchParams }: { searchParams: Promise<{ i
         </dl>
       )}
       <div className="toolbar">
-        <Link href="/">← All pages</Link>
+        <Link href={page.inbox ? "/kb/inbox" : page.type === "skill" ? "/kb/skills" : "/kb"}>← Back</Link>
         <div className="chips" style={{ margin: 0 }}>
           <Link href={href()} className="chip" aria-current={!source}>Formatted</Link>
           <Link href={href("source")} className="chip" aria-current={source}>Source</Link>

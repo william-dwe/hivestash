@@ -85,7 +85,8 @@ func OpenSessionRepository(path string) (*SessionRepository, error) {
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS ops(n INTEGER PRIMARY KEY, at INTEGER, op TEXT, data TEXT);
 		CREATE TABLE IF NOT EXISTS secret(v BLOB);
 		CREATE TABLE IF NOT EXISTS revoked(client TEXT PRIMARY KEY, at INTEGER);
-		DELETE FROM ops WHERE op != 'client' AND at < unixepoch() - 31*86400`)
+		DELETE FROM ops WHERE op != 'client' AND at < unixepoch() - 31*86400;
+		` + keyTable)
 	if err != nil {
 		return nil, err
 	}
@@ -297,17 +298,31 @@ func Agents(path string) ([]entity.Agent, error) {
 			found[s.Client] = entity.Agent{ClientID: s.Client, Name: names[s.Client], Since: time.Unix(at, 0), Scopes: s.Granted}
 		}
 	}
-	list := slices.SortedFunc(maps.Values(found), func(a, b entity.Agent) int { return b.Since.Compare(a.Since) })
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	made, err := keys(db)
+	if err != nil {
+		return nil, err
+	}
+	list := append(made, slices.Collect(maps.Values(found))...)
+	slices.SortStableFunc(list, func(a, b entity.Agent) int { return b.Since.Compare(a.Since) })
+	return list, nil
 }
 
-// Revoke ends every sign-in the client has now.
+// Revoke ends every sign-in the client has now, or deletes the key with that id.
 func Revoke(path, client string) error {
 	db, err := openExisting(path)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+	if res, err := db.Exec("DELETE FROM keys WHERE id = ?", client); err != nil {
+		return err
+	} else if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
 	_, err = db.Exec("INSERT INTO revoked(client, at) VALUES(?, ?) ON CONFLICT(client) DO UPDATE SET at = excluded.at",
 		client, time.Now().UnixNano())
 	return err
@@ -317,6 +332,8 @@ func Revoke(path, client string) error {
 type AgentRepository interface {
 	Agents() ([]entity.Agent, error)
 	Revoke(client string) error
+	AddKey(a entity.Agent, hash string) error
+	SetKeyScopes(id string, scopes []string) error
 }
 
 type agentRepositoryImpl struct{ database string }

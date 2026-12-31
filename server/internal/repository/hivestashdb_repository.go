@@ -19,6 +19,7 @@ import (
 // HivestashDBReader reads a hivestash-db.
 type HivestashDBReader interface {
 	Docs() ([]entity.Document, error)
+	Skills() ([]entity.Document, error)
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
 }
 
@@ -28,6 +29,8 @@ type hivestashDBReaderImpl struct{ dir string }
 func NewHivestashDBReader(dir string) HivestashDBReader { return hivestashDBReaderImpl{dir} }
 
 func (r hivestashDBReaderImpl) Docs() ([]entity.Document, error) { return vault.Docs(r.dir) }
+
+func (r hivestashDBReaderImpl) Skills() ([]entity.Document, error) { return vault.Skills(r.dir) }
 
 func (r hivestashDBReaderImpl) OwnRules() (string, error) {
 	b, err := os.ReadFile(filepath.Join(r.dir, "AGENTS.md"))

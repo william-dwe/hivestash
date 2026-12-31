@@ -39,3 +39,46 @@ func (h *AgentHandler) Revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, struct{}{})
 }
+
+type keyInput struct {
+	Client, Name, Permission string
+	Sensitive                bool
+}
+
+// CreateKey makes a key and returns it, this once.
+func (h *AgentHandler) CreateKey(w http.ResponseWriter, r *http.Request) {
+	var in keyInput
+	if !input(w, r, &in) {
+		return
+	}
+	key, err := h.panel.CreateKey(in.Name, in.Permission, in.Sensitive)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]string{"key": key})
+}
+
+// SetPermission changes what a key may do.
+func (h *AgentHandler) SetPermission(w http.ResponseWriter, r *http.Request) {
+	var in keyInput
+	if !input(w, r, &in) {
+		return
+	}
+	if err := h.panel.SetPermission(in.Client, in.Permission, in.Sensitive); err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, struct{}{})
+}
+
+// Endpoint tells the owner where agents connect.
+func (h *AgentHandler) Endpoint(base string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		url := ""
+		if base != "" {
+			url = base + "/mcp"
+		}
+		reply(w, map[string]string{"url": url})
+	}
+}

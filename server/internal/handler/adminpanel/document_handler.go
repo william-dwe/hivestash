@@ -49,6 +49,20 @@ func (h *DocumentHandler) Pages(w http.ResponseWriter, r *http.Request) {
 	reply(w, out)
 }
 
+// Skills lists the skills.
+func (h *DocumentHandler) Skills(w http.ResponseWriter, _ *http.Request) {
+	skills, err := h.panel.Skills()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := []documentView{}
+	for _, d := range skills {
+		out = append(out, view(d))
+	}
+	reply(w, out)
+}
+
 // Page returns one document in full.
 func (h *DocumentHandler) Page(w http.ResponseWriter, r *http.Request) {
 	d, err := h.panel.Page(r.URL.Query().Get("id"))

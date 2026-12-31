@@ -19,6 +19,13 @@ docker compose exec serve hivestash agents /state/private.db
 docker compose exec serve hivestash revoke /state/private.db <client id>
 ```
 
+## Keys
+
+The web app can make a key for one agent use, with its own name and permission, under
+"Endpoint & Key". A key is shown once, stored as a hash, sent as `Authorization: Bearer hsk_...`,
+and accepted on the private address only. It does not expire: revoke it when the use ends.
+Apps that sign in with the owner password work as before. Keys are an addition to the spec.
+
 ## Acceptance
 
 - [ ] Two agents on two devices save and recall a note

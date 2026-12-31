@@ -23,6 +23,8 @@ func fail(w http.ResponseWriter, err error) {
 		status = http.StatusUnauthorized
 	case errors.Is(err, errorlist.ErrLocked):
 		status = http.StatusTooManyRequests
+	case errors.Is(err, errorlist.ErrBadKey):
+		status = http.StatusBadRequest
 	case errors.Is(err, errorlist.ErrNoSuchPage):
 		status = http.StatusNotFound
 	}

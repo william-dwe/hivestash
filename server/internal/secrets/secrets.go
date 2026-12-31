@@ -12,6 +12,7 @@ var rules = []struct {
 	re   *regexp.Regexp
 }{
 	{"private key", regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----`)},
+	{"Hivestash key", regexp.MustCompile(`\bhsk_[A-Z2-7]{40,}`)},
 	{"AWS access key", regexp.MustCompile(`\b(AKIA|ASIA)[0-9A-Z]{16}\b`)},
 	{"GitHub token", regexp.MustCompile(`\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})`)},
 	{"API key", regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}`)},

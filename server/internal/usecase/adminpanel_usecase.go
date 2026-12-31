@@ -15,8 +15,8 @@ import (
 
 const sessionLife = 12 * time.Hour
 
-// AdminPanelUsecase is the owner's read-only view. It can read everything, sensitive pages
-// included, and its one change is revoking an agent.
+// AdminPanelUsecase is the owner's view. It can read everything, sensitive pages included.
+// It changes nothing in the knowledge base; it manages who may reach it.
 type AdminPanelUsecase interface {
 	// Login returns a session for the owner password, or ErrWrongPassword or ErrLocked.
 	Login(password string) (string, error)
@@ -25,8 +25,11 @@ type AdminPanelUsecase interface {
 	// Pages lists everything, or the best matches for query.
 	Pages(ctx context.Context, query string) ([]entity.Hit, error)
 	Page(id string) (entity.Document, error)
+	Skills() ([]entity.Document, error)
 	Agents() ([]entity.Agent, error)
 	Revoke(client string) error
+	CreateKey(name, permission string, sensitive bool) (string, error)
+	SetPermission(id, permission string, sensitive bool) error
 }
 
 type adminPanelUsecaseImpl struct {
@@ -112,11 +115,25 @@ func (u *adminPanelUsecaseImpl) Page(id string) (entity.Document, error) {
 	if err != nil {
 		return entity.Document{}, err
 	}
+	skills, err := u.Skills()
+	if err != nil {
+		return entity.Document{}, err
+	}
+	docs = append(docs, skills...)
 	i := slices.IndexFunc(docs, func(d entity.Document) bool { return d.ID == id })
 	if i < 0 {
 		return entity.Document{}, errorlist.ErrNoSuchPage
 	}
 	return docs[i], nil
+}
+
+// Skills lists the skill folders. Their approval flow is not built yet.
+func (u *adminPanelUsecaseImpl) Skills() ([]entity.Document, error) {
+	skills, err := u.knowledge.Skills()
+	if err != nil {
+		return nil, errorlist.ErrKnowledgeBase
+	}
+	return skills, nil
 }
 
 func (u *adminPanelUsecaseImpl) Agents() ([]entity.Agent, error) {

@@ -139,6 +139,7 @@ func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
 type AdminPanelConfig struct {
 	Dir, Database          string // the hivestash-db and the private address's sign-in records
 	Password, PasswordHash string
+	URL                    string // the private address agents connect to
 }
 
 // NewAdminPanelRouter builds the panel API.
@@ -163,5 +164,9 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 	mux.HandleFunc("GET /page", sessions.SignedIn(documents.Page))
 	mux.HandleFunc("GET /agents", sessions.SignedIn(agents.Agents))
 	mux.HandleFunc("POST /revoke", sessions.SignedIn(agents.Revoke))
+	mux.HandleFunc("GET /skills", sessions.SignedIn(documents.Skills))
+	mux.HandleFunc("POST /keys", sessions.SignedIn(agents.CreateKey))
+	mux.HandleFunc("POST /permission", sessions.SignedIn(agents.SetPermission))
+	mux.HandleFunc("GET /endpoint", sessions.SignedIn(agents.Endpoint(c.URL)))
 	return mux, nil
 }
