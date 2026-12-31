@@ -17,9 +17,11 @@ type notes struct {
 	err   error
 }
 
-func (n *notes) MaxBytes() (int64, error)   { return 100, nil }
-func (n *notes) Find(string, string) string { return n.found }
-func (n *notes) Push(context.Context) error { return nil }
+func (n *notes) MaxBytes() (int64, error)                              { return 100, nil }
+func (n *notes) Find(string, string) string                            { return n.found }
+func (n *notes) Push(context.Context) error                            { return nil }
+func (n *notes) Docs() ([]entity.Document, error)                      { return nil, nil }
+func (n *notes) Rewrite(context.Context, string, string, string) error { return n.err }
 func (n *notes) Add(_ context.Context, _, _ string, sub entity.Submission) error {
 	n.added = append(n.added, sub)
 	return n.err
@@ -63,6 +65,8 @@ type committer struct {
 	got entity.Submission
 	err error
 }
+
+func (*committer) Verify(context.Context, string, string, bool) error { return nil }
 
 func (c *committer) Save(_ context.Context, sub entity.Submission) (string, error) {
 	c.got = sub

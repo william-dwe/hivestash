@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/william-dwe/hivestash/server/internal/entity"
@@ -21,6 +22,7 @@ func Permissions() []string {
 type ClientStore interface {
 	SaveClient(id, name string, redirects []string) error
 	ClientCount() int
+	KeyByHash(hash string) (entity.Agent, error)
 }
 
 // AccessUsecase decides which clients may register and what a sign-in grants.
@@ -30,6 +32,8 @@ type AccessUsecase interface {
 	Grant(choice string, sensitive, offline bool) ([]string, bool)
 	// Effective returns what granted scopes are worth on this address.
 	Effective(granted []string) []string
+	// Key returns the agent a key was made for. Keys work on the private address only.
+	Key(key string) (entity.Agent, bool)
 }
 
 type accessUsecaseImpl struct {
@@ -81,6 +85,14 @@ func (u *accessUsecaseImpl) Grant(choice string, sensitive, offline bool) ([]str
 		scopes = append(scopes, entity.ScopeOffline)
 	}
 	return scopes, true
+}
+
+func (u *accessUsecaseImpl) Key(key string) (entity.Agent, bool) {
+	if u.public || !strings.HasPrefix(key, KeyPrefix) {
+		return entity.Agent{}, false
+	}
+	a, err := u.clients.KeyByHash(hashKey(key))
+	return a, err == nil
 }
 
 // Effective: whatever was granted, public connections get neither sensitive content

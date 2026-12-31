@@ -23,7 +23,7 @@ func TestLayers(t *testing.T) {
 		"usecase":    {"client", "entity", "errorlist", "repository", "secrets", "vault"},
 		"handler":    {"entity", "errorlist", "usecase"},
 	}
-	for _, dir := range []string{"mcptool", "oauth", "socket"} {
+	for _, dir := range []string{"mcptool", "oauth", "socket", "adminpanel"} {
 		allowed["handler/"+dir] = allowed["handler"]
 	}
 	delete(allowed, "handler")

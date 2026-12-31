@@ -1,0 +1,85 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { verify } from "@/actions";
+import Frame from "@/app/component/layout/frame";
+import Badges from "@/app/component/ui/badges";
+import Confirm from "@/app/component/ui/confirm";
+import Icon from "@/app/component/ui/icons";
+import { api, listDocuments, type Page } from "@/lib";
+import Note from "./note";
+
+// Settings at the top of a note, as "key: value" lines between --- marks.
+function split(text: string): { fields: [string, string][]; body: string } {
+  const m = /^---\n([\s\S]*?)\n---\n?/.exec(text);
+  if (!m) return { fields: [], body: text };
+  const fields = m[1].split("\n").flatMap((l): [string, string][] => {
+    const at = l.indexOf(":");
+    return at > 0 ? [[l.slice(0, at), l.slice(at + 1).trim()]] : [];
+  });
+  return { fields, body: text.slice(m[0].length) };
+}
+
+const shown = ["name", "description", "type", "domain", "status", "verification_status", "sensitivity", "updated", "date", "source", "author", "labels"];
+
+export default async function Document({ searchParams }: { searchParams: Promise<{ id?: string; view?: string; error?: string }> }) {
+  const { id = "", view, error } = await searchParams;
+  const page = await api<Page>(`/page?id=${encodeURIComponent(id)}`);
+  if (!page) notFound();
+  const all = await listDocuments("wiki", "");
+  const names = new Map(all.flatMap((p) => [p.title, p.path.split("/").pop()!.replace(/\.md$/, "")].map((n) => [n.toLowerCase(), p.id] as const)));
+  const { fields, body } = split(page.text ?? "");
+  const raw = page.path.startsWith("raw/") || page.inbox;
+  const origin: [string, string][] = [["source", page.source ?? ""], ["author", page.author ?? ""], ["date", page.date ?? ""]];
+  const props = [...fields, ...(raw ? origin : [])].filter(([k, v]) => shown.includes(k) && v && v !== "[]");
+  const wiki = page.path.startsWith("wiki/");
+  const verified = page.verification === "verified";
+  const back = wiki ? "/kb/wiki" : raw ? "/kb/raw" : "/kb/skills";
+  const source = view === "source";
+  const href = (v?: string) => `/document?${new URLSearchParams({ id, ...(v && { view: v }) })}`;
+  return (
+    <Frame icon={wiki ? "pages" : raw ? "inbox" : "skill"} title={page.title || page.id} about={page.path}>
+      {error && (
+        <p className="alert" role="alert">
+          {error === "changed" ? "The page changed while you were reading it. Read it again before verifying." : "That could not be saved."}
+        </p>
+      )}
+      <div className="toolbar">
+        <Link href={back}>← Back</Link>
+        {wiki && <span className={verified ? "badge good" : "badge"}>{page.verification || "unverified"}</span>}
+        <Badges page={page} />
+        <span className="grow" />
+        <div className="segmented">
+          <Link href={href()} aria-current={!source}>Formatted</Link>
+          <Link href={href("source")} aria-current={source}>Source</Link>
+        </div>
+        {wiki && (
+          <form action={verify}>
+            <input type="hidden" name="id" value={page.id} />
+            <input type="hidden" name="version" value={page.version} />
+            <input type="hidden" name="verified" value={String(!verified)} />
+            {verified ? (
+              <Confirm title="Mark as unverified?" text="The page goes back to waiting for your review." action="Mark unverified">
+                Mark unverified
+              </Confirm>
+            ) : (
+              <Confirm title="Verify this page?" tone="primary" action="Verify"
+                text="You confirm the whole page as it reads now. Check its sources first.">
+                <Icon name="check" />Mark verified
+              </Confirm>
+            )}
+          </form>
+        )}
+      </div>
+      {!source && props.length > 0 && (
+        <dl className="card props">
+          {props.map(([k, v]) => (
+            <div key={k}><dt>{k.replace("_", " ")}</dt><dd>{v.replace(/^\[|\]$/g, "")}</dd></div>
+          ))}
+        </dl>
+      )}
+      <article className="card">
+        {!page.text ? <p className="empty">This file is not text, so it cannot be shown here.</p> : source ? <pre style={{ margin: 0 }}>{page.text}</pre> : <Note text={body} find={(n) => names.get(n.trim().toLowerCase())} />}
+      </article>
+    </Frame>
+  );
+}

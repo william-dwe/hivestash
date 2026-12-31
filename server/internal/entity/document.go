@@ -2,12 +2,16 @@ package entity
 
 import "slices"
 
-// Document is a wiki page or an unprocessed inbox item, as search and read see it.
+// Document is a wiki page, a note or a skill.
 type Document struct {
 	Path, ID, Title, Type, Domain, Status, Verification string
 	Labels, Aliases                                     []string
 	Inbox, Sensitive                                    bool
 	Text                                                string // the whole file
+	// Where a note came from; wiki pages and skills leave these empty.
+	Source, Author, Date string
+	// Version identifies the exact text; set where the owner reads one document.
+	Version string
 }
 
 // Hit is a search result.

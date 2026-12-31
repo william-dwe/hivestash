@@ -16,7 +16,14 @@ var (
 	ErrKnowledgeBase = errors.New("the knowledge base cannot be read")
 	ErrNoCommitter   = errors.New("the committer is not reachable")
 	ErrCommitFailed  = errors.New("could not save")
+	ErrChanged       = errors.New("the page changed since it was read")
 
 	ErrWrongPassword = errors.New("wrong password")
 	ErrLocked        = errors.New("too many failed attempts")
+)
+
+var (
+	ErrNotSignedIn = errors.New("sign in")
+	ErrAgents      = errors.New("cannot read sign-ins")
+	ErrBadKey      = errors.New("give a name and a permission")
 )

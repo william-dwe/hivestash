@@ -19,6 +19,7 @@ import (
 // CommitterClient hands notes to the committer over its Unix socket.
 type CommitterClient interface {
 	Save(ctx context.Context, sub entity.Submission) (string, error)
+	Verify(ctx context.Context, path, version string, verified bool) error
 }
 
 type committerClientImpl struct{ socket string }
@@ -29,7 +30,16 @@ func NewCommitterClient(socket string) CommitterClient {
 }
 
 func (r committerClientImpl) Save(ctx context.Context, sub entity.Submission) (string, error) {
-	body, err := json.Marshal(sub)
+	return r.post(ctx, "/capture", sub)
+}
+
+func (r committerClientImpl) Verify(ctx context.Context, path, version string, verified bool) error {
+	_, err := r.post(ctx, "/verify", entity.Verdict{Path: path, Version: version, Verified: verified})
+	return err
+}
+
+func (r committerClientImpl) post(ctx context.Context, route string, in any) (string, error) {
+	body, err := json.Marshal(in)
 	if err != nil {
 		return "", err
 	}
@@ -38,7 +48,7 @@ func (r committerClientImpl) Save(ctx context.Context, sub entity.Submission) (s
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", r.socket)
 		}}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://committer/capture", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://committer"+route, bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
@@ -50,6 +60,9 @@ func (r committerClientImpl) Save(ctx context.Context, sub entity.Submission) (s
 	out, err := io.ReadAll(io.LimitReader(res.Body, 4<<10))
 	if err != nil {
 		return "", err
+	}
+	if res.StatusCode == http.StatusConflict {
+		return "", errorlist.ErrChanged
 	}
 	if res.StatusCode >= http.StatusInternalServerError {
 		return "", errorlist.ErrCommitFailed

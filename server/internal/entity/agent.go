@@ -15,12 +15,17 @@ const (
 	ScopeOffline   = "offline_access"
 )
 
-// Agent is a client that holds a sign-in.
+// Agent is a client that holds a sign-in or a key.
 type Agent struct {
 	ClientID string    `json:"client"`
 	Name     string    `json:"name"`
 	Since    time.Time `json:"since"` // its latest sign-in or renewal
 	Scopes   []string  `json:"scopes"`
+	// Key is set for a key the owner made; Used is when it was last used.
+	Key  bool       `json:"key"`
+	Used *time.Time `json:"used,omitempty"`
+	// Token is the key itself, filled only in the owner's list.
+	Token string `json:"token,omitempty"`
 }
 
 func (a Agent) has(scopes ...string) bool {

@@ -56,6 +56,21 @@ func Serve() error {
 	if started == 0 {
 		return errors.New("set HIVESTASH_PRIVATE_URL, HIVESTASH_PUBLIC_URL or both")
 	}
+	// The panel API is for the web container only. Never publish this port.
+	if addr := os.Getenv("HIVESTASH_PANEL_ADDR"); addr != "" {
+		router, err := NewAdminPanelRouter(AdminPanelConfig{Dir: db, Database: filepath.Join(state, "private.db"),
+			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"), PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
+			URL: os.Getenv("HIVESTASH_PRIVATE_URL"), Socket: socket})
+		if err != nil {
+			return fmt.Errorf("panel: %w", err)
+		}
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		log.Printf("panel API on %s", l.Addr())
+		go func() { fail <- HTTP(router).Serve(l) }()
+	}
 	return <-fail
 }
 

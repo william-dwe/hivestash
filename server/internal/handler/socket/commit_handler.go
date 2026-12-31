@@ -13,7 +13,7 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/usecase"
 )
 
-// CommitHandler serves POST /capture, on the socket the other containers reach.
+// CommitHandler serves what asks for a commit, on the socket the other containers reach.
 type CommitHandler struct{ commit usecase.CommitUsecase }
 
 // NewCommitHandler returns the handler.
@@ -37,5 +37,24 @@ func (h *CommitHandler) Save(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 	default:
 		fmt.Fprint(w, id)
+	}
+}
+
+// Verify records the owner's verdict on a page.
+func (h *CommitHandler) Verify(w http.ResponseWriter, r *http.Request) {
+	var in entity.Verdict
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in) != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	err := h.commit.Verify(r.Context(), in.Path, in.Version, in.Verified)
+	switch {
+	case errors.Is(err, errorlist.ErrChanged):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, errorlist.ErrNoSuchPage):
+		http.Error(w, err.Error(), http.StatusNotFound)
+	case err != nil:
+		log.Print(err)
+		http.Error(w, "could not save", http.StatusInternalServerError)
 	}
 }

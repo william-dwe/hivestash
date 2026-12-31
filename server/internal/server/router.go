@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/william-dwe/hivestash/server/internal/client"
+	"github.com/william-dwe/hivestash/server/internal/handler/adminpanel"
 	"github.com/william-dwe/hivestash/server/internal/handler/mcptool"
 	"github.com/william-dwe/hivestash/server/internal/handler/oauth"
 	"github.com/william-dwe/hivestash/server/internal/handler/socket"
@@ -131,5 +132,44 @@ func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
 	}))
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /capture", h.Save)
+	mux.HandleFunc("POST /verify", h.Verify)
 	return mux
+}
+
+// AdminPanelConfig configures the API the web app uses.
+type AdminPanelConfig struct {
+	Dir, Database          string // the hivestash-db and the private address's sign-in records
+	Password, PasswordHash string
+	URL                    string // the private address agents connect to
+	Socket                 string // the committer's socket
+}
+
+// NewAdminPanelRouter builds the panel API.
+func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
+	owner, err := usecase.NewOwnerUsecase(c.Password, c.PasswordHash)
+	if err != nil {
+		return nil, err
+	}
+	panel := usecase.NewAdminPanelUsecase(usecase.AdminPanelUsecaseConfig{
+		OwnerUsecase:          owner,
+		HivestashDBReader:     repository.NewHivestashDBReader(c.Dir),
+		SearchIndexRepository: repository.NewSearchIndexRepository(),
+		AgentRepository:       repository.NewAgentRepository(c.Database),
+		CommitterClient:       client.NewCommitterClient(c.Socket),
+	})
+	sessions := adminpanel.NewSessionHandler(panel)
+	documents := adminpanel.NewDocumentHandler(panel)
+	agents := adminpanel.NewAgentHandler(panel)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /login", sessions.Login)
+	mux.HandleFunc("POST /logout", sessions.SignedIn(sessions.Logout))
+	mux.HandleFunc("GET /pages", sessions.SignedIn(documents.Pages))
+	mux.HandleFunc("GET /page", sessions.SignedIn(documents.Page))
+	mux.HandleFunc("GET /agents", sessions.SignedIn(agents.Agents))
+	mux.HandleFunc("POST /revoke", sessions.SignedIn(agents.Revoke))
+	mux.HandleFunc("POST /verify", sessions.SignedIn(documents.Verify))
+	mux.HandleFunc("POST /keys", sessions.SignedIn(agents.CreateKey))
+	mux.HandleFunc("POST /permission", sessions.SignedIn(agents.SetPermission))
+	mux.HandleFunc("GET /endpoint", sessions.SignedIn(agents.Endpoint(c.URL)))
+	return mux, nil
 }

@@ -49,7 +49,8 @@ func Docs(dir string) ([]entity.Document, error) {
 		}
 		name := filepath.Base(rel)
 		docs = append(docs, entity.Document{Path: rel, ID: strings.TrimSuffix(name, filepath.Ext(name)), Title: name,
-			Inbox: true, Sensitive: c.Sensitivity != "normal", Text: string(b)})
+			Inbox: true, Sensitive: c.Sensitivity != "normal", Text: string(b),
+			Source: c.Source, Author: c.Author, Date: c.Date})
 	})
 	return docs, err
 }

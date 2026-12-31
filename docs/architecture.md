@@ -28,5 +28,15 @@ Handlers are grouped by where the request comes from, and each file is named for
 | `mcptool` | agents calling tools |
 | `oauth` | sign-in |
 | `socket` | the main server, over the committer's Unix socket |
+| `adminpanel` | the owner's web app |
 
 `server/internal/architecture_test.go` fails when a layer imports what it should not.
+
+# Web app architecture
+
+| Folder in `web/app` | Holds |
+|---|---|
+| `(page)` | One folder per address, with the files only that page uses. The brackets keep `(page)` out of the address. |
+| `component` | What several pages use, grouped as `layout`, `ui` and `knowledge` |
+
+Calls to the admin panel API are in `web/lib.ts`, and form actions in `web/actions.ts`.

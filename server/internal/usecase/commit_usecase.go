@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,8 @@ import (
 type CommitUsecase interface {
 	// Save refuses secrets, never saves one request key twice, and returns the note's id.
 	Save(ctx context.Context, sub entity.Submission) (string, error)
+	// Verify records the owner's verdict on a wiki page, if the page is still the version read.
+	Verify(ctx context.Context, path, version string, verified bool) error
 }
 
 type commitUsecaseImpl struct {
@@ -70,6 +73,39 @@ func (u *commitUsecaseImpl) Save(ctx context.Context, sub entity.Submission) (st
 		go u.pushNow()
 	}
 	return id, nil
+}
+
+func (u *commitUsecaseImpl) Verify(ctx context.Context, path, version string, verified bool) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	docs, err := u.notes.Docs()
+	if err != nil {
+		return err
+	}
+	// Only a path the reader itself found is written, and only under wiki/.
+	i := slices.IndexFunc(docs, func(d entity.Document) bool { return !d.Inbox && d.Path == path })
+	if i < 0 {
+		return errorlist.ErrNoSuchPage
+	}
+	if vault.Version(docs[i].Text) != version {
+		return errorlist.ErrChanged
+	}
+	text, err := vault.SetVerification(docs[i].Text, verified, time.Now().Format("2006-01-02"))
+	if err != nil {
+		return err
+	}
+	message := "unverify " + docs[i].ID
+	if verified {
+		message = "verify " + docs[i].ID
+	}
+	if err := u.notes.Rewrite(ctx, path, text, message); err != nil {
+		u.alerts.Alert("a verification was not committed")
+		return err
+	}
+	if u.push {
+		go u.pushNow()
+	}
+	return nil
 }
 
 func (u *commitUsecaseImpl) pushNow() {

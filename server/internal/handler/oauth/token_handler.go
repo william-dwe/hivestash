@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
+	"time"
 
 	"authelia.com/provider/oauth2"
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -32,8 +34,17 @@ func NewTokenHandler(c TokenHandlerConfig) *TokenHandler {
 	return &TokenHandler{resource: c.BaseURL + "/mcp", provider: c.Provider, access: c.AccessUsecase, clients: c.ClientNames}
 }
 
-// Verify checks an access token for the MCP endpoint.
+// Verify checks an access token or a key for the MCP endpoint.
 func (h *TokenHandler) Verify(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+	if strings.HasPrefix(token, usecase.KeyPrefix) {
+		a, ok := h.access.Key(token)
+		if !ok {
+			return nil, auth.ErrInvalidToken
+		}
+		// A key is checked on every request, so this only has to outlast the request.
+		return &auth.TokenInfo{Extra: map[string]any{"name": a.Name}, UserID: a.ClientID, Scopes: a.Scopes,
+			Expiration: time.Now().Add(time.Minute)}, nil
+	}
 	use, ar, err := h.provider.IntrospectToken(ctx, token, oauth2.AccessToken, &oauth2.DefaultSession{})
 	if err != nil || use != oauth2.AccessToken || !slices.Contains(ar.GetGrantedResource(), h.resource) {
 		return nil, auth.ErrInvalidToken
