@@ -40,20 +40,31 @@ func NewConsentHandler(c ConsentHandlerConfig) *ConsentHandler {
 
 var page = template.Must(template.New("").Parse(`<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Hivestash sign-in</title>
-<body style="font-family:sans-serif;max-width:32rem;margin:2rem auto;padding:0 1rem">
+<style>
+:root{color-scheme:light dark;--bg:#fdfaf6;--card:#fff;--line:rgba(15,23,42,.1);--text:#0a0a0a;--muted:#5f6672;--bad:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1a1a;--card:#262626;--line:rgba(255,255,255,.1);--text:#ededed;--muted:#9ca3af;--bad:#f87171}}
+body{margin:0;padding:8vh 1rem;background:var(--bg);color:var(--text);font:14px/1.55 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+main{max-width:26rem;margin:0 auto;padding:1.5rem;background:var(--card);border:1px solid var(--line);border-radius:18px}
+h1{font-size:1.4rem;margin:0 0 1rem}small{color:var(--muted)}label{display:block;margin:.35rem 0}input{accent-color:#c24a2f}
+input[type=password]{box-sizing:border-box;width:100%;height:2.5rem;margin-top:.3rem;padding:0 1rem;border:1px solid var(--line);border-radius:999px;background:transparent;color:inherit;font:inherit}
+button{width:100%;height:2.5rem;margin-top:.5rem;border:0;border-radius:999px;background:#c24a2f;color:#fff;font:600 14px inherit;cursor:pointer}
+[role=alert]{color:var(--bad)}
+</style>
+<main>
 <h1>Connect an agent</h1>
 {{if .Error}}<p role="alert"><b>{{.Error}}</b></p>{{end}}
 <p>Client: <b>{{.Name}}</b><br><small>{{.ID}}</small></p>
 <p>Returns to: <b>{{.Redirect}}</b></p>
 <p>The name is chosen by the client. Approve only if you started this connection.</p>
 <form method="post" action="{{.Action}}">
-<p><label><input type="radio" name="grant" value="save"> save: add notes only</label><br>
-<label><input type="radio" name="grant" value="capture" checked> capture: add and read</label><br>
+<p><label><input type="radio" name="grant" value="save"> save: add notes only</label>
+<label><input type="radio" name="grant" value="capture" checked> capture: add and read</label>
 <label><input type="radio" name="grant" value="maintain"> maintain: everything</label></p>
 {{if .Private}}<p><label><input type="checkbox" name="sensitive" value="yes"> Also show <b>sensitive</b> notes. The agent's model provider will receive them.</label></p>{{end}}
-<p><label>Owner password<br><input type="password" name="password" required autocomplete="current-password"></label></p>
+<p><label>Owner password<input type="password" name="password" required autocomplete="current-password"></label></p>
 <button>Approve</button>
-</form>`))
+</form>
+</main>`))
 
 // Authorize shows the consent page and takes the owner's answer.
 func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
