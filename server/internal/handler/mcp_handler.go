@@ -37,10 +37,10 @@ func (h *MCPHandler) Register(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "capture", Description: "Save a note to the inbox. Say whether it is normal or sensitive."}, h.Capture)
 }
 
-func caller(req *mcp.CallToolRequest) entity.Caller {
+func agentFrom(req *mcp.CallToolRequest) entity.Agent {
 	info := req.Extra.TokenInfo
 	name, _ := info.Extra["name"].(string)
-	return entity.Caller{ClientID: info.UserID, Name: name, Scopes: info.Scopes}
+	return entity.Agent{ClientID: info.UserID, Name: name, Scopes: info.Scopes}
 }
 
 func result(text string) *mcp.CallToolResult {
@@ -54,7 +54,7 @@ func quoted(text string) string {
 
 // Rules is get_rules.
 func (h *MCPHandler) Rules(_ context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
-	text, err := h.knowledge.Rules(caller(req))
+	text, err := h.knowledge.Rules(agentFrom(req))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -72,7 +72,7 @@ type searchArgs struct {
 
 // Search is search.
 func (h *MCPHandler) Search(ctx context.Context, req *mcp.CallToolRequest, a searchArgs) (*mcp.CallToolResult, any, error) {
-	hits, err := h.knowledge.Search(ctx, caller(req), a.Query, entity.Filter{Domain: a.Domain, Type: a.Type,
+	hits, err := h.knowledge.Search(ctx, agentFrom(req), a.Query, entity.Filter{Domain: a.Domain, Type: a.Type,
 		Status: a.Status, Verification: a.Verification, Labels: a.Labels})
 	if err != nil {
 		return nil, nil, err
@@ -99,7 +99,7 @@ type readArgs struct {
 
 // Read is read_page.
 func (h *MCPHandler) Read(_ context.Context, req *mcp.CallToolRequest, a readArgs) (*mcp.CallToolResult, any, error) {
-	p, err := h.knowledge.Read(caller(req), a.Page, a.Section)
+	p, err := h.knowledge.Read(agentFrom(req), a.Page, a.Section)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -119,7 +119,7 @@ type captureArgs struct {
 
 // Capture is capture.
 func (h *MCPHandler) Capture(ctx context.Context, req *mcp.CallToolRequest, a captureArgs) (*mcp.CallToolResult, any, error) {
-	id, err := h.capture.Capture(ctx, caller(req), usecase.CaptureInput{Text: a.Text, Source: a.Source,
+	id, err := h.capture.Capture(ctx, agentFrom(req), usecase.CaptureInput{Text: a.Text, Source: a.Source,
 		Sensitivity: a.Sensitivity, RequestKey: a.RequestKey})
 	if err != nil {
 		return nil, nil, err

@@ -26,7 +26,7 @@ func hashPassword() error {
 func listAgents(db string) error {
 	list, err := repository.Agents(db)
 	for _, a := range list {
-		fmt.Printf("%s  %q  %s  %v\n", a.Since.Format("2006-01-02 15:04"), a.Name, a.Client, a.Scopes)
+		fmt.Printf("%s  %q  %s  %v\n", a.Since.Format("2006-01-02 15:04"), a.Name, a.ClientID, a.Scopes)
 	}
 	return err
 }

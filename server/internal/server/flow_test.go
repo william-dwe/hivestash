@@ -185,7 +185,7 @@ func TestSaveRecallAndHiding(t *testing.T) {
 	}
 	list, err := repository.Agents(state)
 	listed := func(id string) bool {
-		return slices.ContainsFunc(list, func(a entity.Agent) bool { return a.Client == id })
+		return slices.ContainsFunc(list, func(a entity.Agent) bool { return a.ClientID == id })
 	}
 	if err != nil || listed(readerID) || !listed(trustedID) {
 		t.Error(list, err)

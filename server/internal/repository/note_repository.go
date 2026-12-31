@@ -19,7 +19,7 @@ type NoteRepository interface {
 	// Find returns the id of a note this author already saved under the request key, or "".
 	Find(author, requestKey string) string
 	// Add writes the note to inbox/ and commits just its two files.
-	Add(ctx context.Context, id, date string, n entity.Note) error
+	Add(ctx context.Context, id, date string, sub entity.Submission) error
 	Push(ctx context.Context) error
 }
 
@@ -67,9 +67,9 @@ func (r noteRepositoryImpl) git(ctx context.Context, args ...string) error {
 	return nil
 }
 
-func (r noteRepositoryImpl) Add(ctx context.Context, id, date string, n entity.Note) error {
-	meta := vault.Capture{Source: n.Source, Author: n.Author, Date: date, Sensitivity: "normal", RequestKey: n.RequestKey}
-	if n.Sensitive {
+func (r noteRepositoryImpl) Add(ctx context.Context, id, date string, sub entity.Submission) error {
+	meta := vault.Capture{Source: sub.Source, Author: sub.Author, Date: date, Sensitivity: "normal", RequestKey: sub.RequestKey}
+	if sub.Sensitive {
 		meta.Sensitivity = "sensitive"
 	}
 	m, err := json.Marshal(meta)
@@ -78,7 +78,7 @@ func (r noteRepositoryImpl) Add(ctx context.Context, id, date string, n entity.N
 	}
 	note := "inbox/" + id + ".md"
 	files := []string{note + ".meta.json", note} // metadata first: a note is never seen without it
-	for i, data := range [][]byte{m, []byte(n.Text)} {
+	for i, data := range [][]byte{m, []byte(sub.Text)} {
 		if err := os.WriteFile(filepath.Join(r.dir, files[i]), data, 0o640); err != nil {
 			return err
 		}

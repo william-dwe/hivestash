@@ -13,15 +13,15 @@ import (
 
 type notes struct {
 	found string
-	added []entity.Note
+	added []entity.Submission
 	err   error
 }
 
 func (n *notes) MaxBytes() (int64, error)   { return 100, nil }
 func (n *notes) Find(string, string) string { return n.found }
 func (n *notes) Push(context.Context) error { return nil }
-func (n *notes) Add(_ context.Context, _, _ string, note entity.Note) error {
-	n.added = append(n.added, note)
+func (n *notes) Add(_ context.Context, _, _ string, sub entity.Submission) error {
+	n.added = append(n.added, sub)
 	return n.err
 }
 
@@ -30,25 +30,25 @@ type alerts []string
 func (a *alerts) Alert(msg string) { *a = append(*a, msg) }
 
 func TestCommitUsecaseSave(t *testing.T) {
-	note := entity.Note{Text: "hello", Source: "chat", Author: "agent"}
+	sub := entity.Submission{Text: "hello", Source: "chat", Author: "agent"}
 	for name, tc := range map[string]struct {
-		note           entity.Note
+		sub            entity.Submission
 		repo           notes
 		refused, fails bool
 		added, alerted int
 	}{
-		"saves":               {note: note, added: 1},
-		"no author":           {note: entity.Note{Text: "hello", Source: "chat"}, refused: true, fails: true},
-		"too large":           {note: entity.Note{Text: strings.Repeat("x", 101), Source: "chat", Author: "a"}, refused: true, fails: true},
-		"looks like a key":    {note: entity.Note{Text: "AKIA" + strings.Repeat("A", 16), Source: "chat", Author: "a"}, refused: true, fails: true},
-		"same request again":  {note: note, repo: notes{found: "earlier"}},
-		"commit fails, alert": {note: note, repo: notes{err: errors.New("disk")}, fails: true, added: 1, alerted: 1},
+		"saves":               {sub: sub, added: 1},
+		"no author":           {sub: entity.Submission{Text: "hello", Source: "chat"}, refused: true, fails: true},
+		"too large":           {sub: entity.Submission{Text: strings.Repeat("x", 101), Source: "chat", Author: "a"}, refused: true, fails: true},
+		"looks like a key":    {sub: entity.Submission{Text: "AKIA" + strings.Repeat("A", 16), Source: "chat", Author: "a"}, refused: true, fails: true},
+		"same request again":  {sub: sub, repo: notes{found: "earlier"}},
+		"commit fails, alert": {sub: sub, repo: notes{err: errors.New("disk")}, fails: true, added: 1, alerted: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var sent alerts
 			repo := tc.repo
 			uc := usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{NoteRepository: &repo, AlertRepository: &sent})
-			_, err := uc.Save(context.Background(), tc.note)
+			_, err := uc.Save(context.Background(), tc.sub)
 			if (err != nil) != tc.fails || errors.Is(err, errorlist.ErrRefused) != tc.refused {
 				t.Error("error:", err)
 			}
@@ -59,10 +59,10 @@ func TestCommitUsecaseSave(t *testing.T) {
 	}
 }
 
-type committer struct{ got entity.Note }
+type committer struct{ got entity.Submission }
 
-func (c *committer) Save(_ context.Context, n entity.Note) (string, error) {
-	c.got = n
+func (c *committer) Save(_ context.Context, sub entity.Submission) (string, error) {
+	c.got = sub
 	return "id", nil
 }
 
@@ -70,11 +70,11 @@ func TestCaptureUsecase(t *testing.T) {
 	repo := &committer{}
 	uc := usecase.NewCaptureUsecase(repo)
 	in := usecase.CaptureInput{Text: "t", Source: "s"}
-	if _, err := uc.Capture(context.Background(), entity.Caller{ClientID: "c"}, in); !errors.Is(err, errorlist.ErrCannotSave) {
+	if _, err := uc.Capture(context.Background(), entity.Agent{ClientID: "c"}, in); !errors.Is(err, errorlist.ErrCannotSave) {
 		t.Error("saved without a scope:", err)
 	}
-	caller := entity.Caller{ClientID: "c", Name: "Agent", Scopes: []string{entity.ScopeSave}}
-	if _, err := uc.Capture(context.Background(), caller, in); err != nil || !repo.got.Sensitive || repo.got.Author != "Agent (c)" {
+	agent := entity.Agent{ClientID: "c", Name: "Agent", Scopes: []string{entity.ScopeSave}}
+	if _, err := uc.Capture(context.Background(), agent, in); err != nil || !repo.got.Sensitive || repo.got.Author != "Agent (c)" {
 		t.Error(repo.got, err)
 	}
 }

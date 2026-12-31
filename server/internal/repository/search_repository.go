@@ -11,7 +11,7 @@ import (
 )
 
 // SearchRepository finds the best matches for some words among the docs given. The
-// caller has already removed what may not be seen.
+// usecase has already removed what may not be seen.
 type SearchRepository interface {
 	Search(ctx context.Context, docs []entity.Doc, query string) ([]entity.Hit, error)
 }

@@ -78,7 +78,7 @@ func Agents(path string) ([]entity.Agent, error) {
 		if op == "client" {
 			names[s.ID] = s.Name
 		} else if s.At.UnixNano() > revoked {
-			found[s.Client] = entity.Agent{Client: s.Client, Name: names[s.Client], Since: time.Unix(at, 0), Scopes: s.Granted}
+			found[s.Client] = entity.Agent{ClientID: s.Client, Name: names[s.Client], Since: time.Unix(at, 0), Scopes: s.Granted}
 		}
 	}
 	list := slices.SortedFunc(maps.Values(found), func(a, b entity.Agent) int { return b.Since.Compare(a.Since) })

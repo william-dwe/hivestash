@@ -22,12 +22,12 @@ func NewCommitterHandler(commit usecase.CommitUsecase) *CommitterHandler {
 
 // Save takes one note.
 func (h *CommitterHandler) Save(w http.ResponseWriter, r *http.Request) {
-	var n entity.Note
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&n) != nil {
+	var sub entity.Submission
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&sub) != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	id, err := h.commit.Save(r.Context(), n)
+	id, err := h.commit.Save(r.Context(), sub)
 	switch {
 	case errors.Is(err, errorlist.ErrRefused):
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)

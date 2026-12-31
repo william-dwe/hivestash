@@ -18,10 +18,10 @@ var linkRe = regexp.MustCompile(`\[\[([^\]|#]+)([^\]]*)\]\]`)
 
 // KnowledgeUsecase is what an agent may learn from the knowledge base.
 type KnowledgeUsecase interface {
-	Rules(c entity.Caller) (string, error)
-	Search(ctx context.Context, c entity.Caller, query string, f entity.Filter) ([]entity.Hit, error)
+	Rules(agent entity.Agent) (string, error)
+	Search(ctx context.Context, agent entity.Agent, query string, f entity.Filter) ([]entity.Hit, error)
 	// Read finds a page by id, path or title, optionally one section of it.
-	Read(c entity.Caller, page, section string) (entity.Page, error)
+	Read(agent entity.Agent, page, section string) (entity.Page, error)
 }
 
 type knowledgeUsecaseImpl struct {
@@ -42,13 +42,13 @@ func NewKnowledgeUsecase(c KnowledgeUsecaseConfig) KnowledgeUsecase {
 	return &knowledgeUsecaseImpl{c.KnowledgeRepository, c.SearchRepository, c.Rules}
 }
 
-// visible returns the docs this caller may know about, with links to hidden ones removed.
-func (u *knowledgeUsecaseImpl) visible(c entity.Caller) ([]entity.Doc, error) {
+// visible returns the docs this agent may know about, with links to hidden ones removed.
+func (u *knowledgeUsecaseImpl) visible(agent entity.Agent) ([]entity.Doc, error) {
 	all, err := u.knowledge.Docs()
 	if err != nil {
 		return nil, errorlist.ErrKnowledgeBase
 	}
-	if c.SeesSensitive() {
+	if agent.CanSeeSensitive() {
 		return all, nil
 	}
 	hidden := map[string]bool{}
@@ -93,8 +93,8 @@ func redact(d entity.Doc, hidden map[string]bool) string {
 	return head + "\n---\n" + body
 }
 
-func (u *knowledgeUsecaseImpl) Rules(c entity.Caller) (string, error) {
-	if !c.CanRead() {
+func (u *knowledgeUsecaseImpl) Rules(agent entity.Agent) (string, error) {
+	if !agent.CanRead() {
 		return "", errorlist.ErrCannotRead
 	}
 	own, err := u.knowledge.OwnRules()
@@ -107,14 +107,14 @@ func (u *knowledgeUsecaseImpl) Rules(c entity.Caller) (string, error) {
 	return u.rules + "\n# The owner's additions and overrides\n\n" + own, nil
 }
 
-func (u *knowledgeUsecaseImpl) Search(ctx context.Context, c entity.Caller, query string, f entity.Filter) ([]entity.Hit, error) {
-	if !c.CanRead() {
+func (u *knowledgeUsecaseImpl) Search(ctx context.Context, agent entity.Agent, query string, f entity.Filter) ([]entity.Hit, error) {
+	if !agent.CanRead() {
 		return nil, errorlist.ErrCannotRead
 	}
 	if len(strings.Fields(query)) == 0 {
 		return nil, errorlist.ErrEmptyQuery
 	}
-	docs, err := u.visible(c)
+	docs, err := u.visible(agent)
 	if err != nil {
 		return nil, err
 	}
@@ -122,11 +122,11 @@ func (u *knowledgeUsecaseImpl) Search(ctx context.Context, c entity.Caller, quer
 	return u.search.Search(ctx, docs, query)
 }
 
-func (u *knowledgeUsecaseImpl) Read(c entity.Caller, page, name string) (entity.Page, error) {
-	if !c.CanRead() {
+func (u *knowledgeUsecaseImpl) Read(agent entity.Agent, page, name string) (entity.Page, error) {
+	if !agent.CanRead() {
 		return entity.Page{}, errorlist.ErrCannotRead
 	}
-	docs, err := u.visible(c)
+	docs, err := u.visible(agent)
 	if err != nil {
 		return entity.Page{}, err
 	}
