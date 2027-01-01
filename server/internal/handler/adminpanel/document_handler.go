@@ -16,24 +16,25 @@ func NewDocumentHandler(panel usecase.AdminPanelUsecase) *DocumentHandler {
 }
 
 type documentView struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Type      string `json:"type"`
-	Domain    string `json:"domain"`
-	Path      string `json:"path"`
-	Verified  string `json:"verification"`
-	Sensitive bool   `json:"sensitive"`
-	Inbox     bool   `json:"inbox"`
-	Snippet   string `json:"snippet,omitempty"`
-	Text      string `json:"text,omitempty"`
-	Source    string `json:"source,omitempty"`
-	Author    string `json:"author,omitempty"`
-	Date      string `json:"date,omitempty"`
-	Version   string `json:"version,omitempty"`
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Aliases   []string `json:"aliases,omitempty"`
+	Type      string   `json:"type"`
+	Domain    string   `json:"domain"`
+	Path      string   `json:"path"`
+	Verified  string   `json:"verification"`
+	Sensitive bool     `json:"sensitive"`
+	Inbox     bool     `json:"inbox"`
+	Snippet   string   `json:"snippet,omitempty"`
+	Text      string   `json:"text,omitempty"`
+	Source    string   `json:"source,omitempty"`
+	Author    string   `json:"author,omitempty"`
+	Date      string   `json:"date,omitempty"`
+	Version   string   `json:"version,omitempty"`
 }
 
 func view(d entity.Document) documentView {
-	return documentView{ID: d.ID, Title: d.Title, Type: d.Type, Domain: d.Domain, Path: d.Path,
+	return documentView{ID: d.ID, Title: d.Title, Aliases: d.Aliases, Type: d.Type, Domain: d.Domain, Path: d.Path,
 		Verified: d.Verification, Sensitive: d.Sensitive, Inbox: d.Inbox,
 		Source: d.Source, Author: d.Author, Date: d.Date}
 }

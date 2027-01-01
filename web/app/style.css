@@ -108,13 +108,31 @@ tbody tr:last-child td { border-bottom: 0; }
 .btn.small { height: 28px; padding: 0 .75rem; font-size: 12px; }
 .btn.icon { width: 32px; height: 32px; padding: 0; color: var(--muted); }
 .btn svg { width: 16px; height: 16px; }
-input:not([type=checkbox]):not([type=hidden]), select {
+input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select {
   height: 36px; padding: 0 .85rem; min-width: 0; color: var(--text); font: inherit;
   background: var(--inset); border: 1px solid var(--border); border-radius: 14px; }
+/* Our own arrow: as far from the right edge as the text is from the left, with room kept for it. */
+.select { position: relative; display: inline-flex; min-width: 0; }
+.select select { appearance: none; width: 100%; padding-right: 2.35rem; text-overflow: ellipsis; cursor: pointer; }
+.select svg { position: absolute; right: calc(.85rem - 4px); top: calc(50% - 8px); width: 16px; height: 16px; color: var(--muted); transform: rotate(90deg); pointer-events: none; }
 select option { background: var(--surface); }
-input[type=checkbox] { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; }
+input[type=checkbox], input[type=radio] { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .inline-form { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+hr { width: 100%; margin: .25rem 0; border: 0; border-top: 1px solid var(--border); }
+/* The access choice of a new key. The chosen card is amber; the other is grey, with text dark enough not to look off. */
+.access { min-width: 0; }
+.access legend { font-size: 15px; font-weight: 600; margin: 0; }
+.access p { margin-bottom: .75rem; }
+.access-cards { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: 1rem; }
+.access-card, .access-sensitive { display: flex; align-items: flex-start; gap: .65rem; cursor: pointer; }
+.access-card { padding: .75rem; border: 2px solid var(--border); border-radius: 14px; background: var(--inset); }
+.access-card:has(input:checked) { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, transparent); }
+.access-sensitive { padding: 0 calc(.75rem + 2px); }
+.access input { flex: none; margin-top: .15rem; }
+.access strong, .access small { display: block; }
+.access small { font-size: 13px; color: color-mix(in srgb, var(--muted), var(--text) 35%); }
+@media (max-width: 30rem) { .access-cards { grid-template-columns: 1fr; } }
 
 /* Badges: the state is always spelled out; the colour only helps the eye. */
 .badge { --tone: var(--muted); display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .6rem;
@@ -155,7 +173,7 @@ a { color: var(--accent); }
 .subnav { display: flex; flex-direction: column; gap: 2px; padding-left: 1.4rem; }
 .subnav .nav { font-size: 12px; padding: .3rem .75rem; }
 .hint { margin-top: .6rem; }
-.key-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 0;
+.key-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .75rem 0;
   border-bottom: 1px solid var(--border-subtle); }
 .key-row:last-child { border-bottom: 0; }
 .key-row > strong, .key-row > div:first-child { min-width: 7rem; }
@@ -183,9 +201,17 @@ a { color: var(--accent); }
 /* Only Hivestash */
 .inline-form.end { margin-left: auto; justify-content: flex-end; }
 .card-head .inline-form input { width: 12rem; }
-.who { width: 10rem; overflow-wrap: anywhere; }
+.who { width: 7.5rem; overflow-wrap: anywhere; }
 .who strong { display: block; }
 .who .muted { font-size: 12px; }
+.row-buttons { display: flex; gap: .5rem; }
+.row-buttons .btn.small { min-width: 6.25rem; }
+/* Held at the top, so that the switch stays under the pointer when the text below it changes. */
+.popup { margin-top: 8dvh; max-height: 84dvh; }
+/* A line with the gap of .stack above it and the same below. */
+.next { border-top: 1px solid var(--border-subtle); padding-top: 1rem; }
+.popup [tabindex="-1"] { outline: 0; }
+.next h4 { margin: 0; font-size: 1.17em; letter-spacing: -.02em; }
 .keybox { display: flex; align-items: center; gap: .25rem; min-width: 0; }
 .keybox code { padding: .45rem .7rem; border-radius: 12px; background: var(--inset); border: 1px solid var(--border); }
 a.cite { text-decoration: none; }
@@ -214,6 +240,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--inset); 
 .prose { overflow-wrap: anywhere; line-height: 1.7; }
 .prose h2, .prose h3, .prose h4 { line-height: 1.35; margin: 1.5rem 0 .5rem; }
 .prose p, .prose ul, .prose ol { margin: .6rem 0; }
+.prose [id] { scroll-margin-top: 1rem; }
 .prose > :first-child { margin-top: 0; }
 .prose > :last-child { margin-bottom: 0; }
 .prose code { background: var(--inset); border-radius: 6px; padding: .1rem .35rem; }
@@ -236,4 +263,15 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--inset); 
   .top p { display: none; }
   .scroll-region { overflow: visible; padding: .75rem 0; }
   .card { padding: 1rem; }
+  .popup { margin-top: 1rem; max-height: calc(100dvh - 2rem); padding: 1rem; }
+  .prose [id] { scroll-margin-top: 5.5rem; } /* clear of the bar that stays on top */
+  /* Each table row becomes a block: the name, and under it the rest, so nothing is off to the side. */
+  thead { display: none; }
+  table, tbody { display: block; }
+  tr { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; padding: .75rem 0; border-bottom: 1px solid var(--border-subtle); }
+  tbody tr:last-child { border-bottom: 0; }
+  td { padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+  td.main { flex: 1 0 100%; min-width: 0; font-size: inherit; }
+  td:empty { display: none; }
+  td .badge + .badge { margin-left: .35rem; }
 }

@@ -38,17 +38,29 @@ func NewConsentHandler(c ConsentHandlerConfig) *ConsentHandler {
 		owner: c.OwnerUsecase, access: c.AccessUsecase, clients: c.ClientNames}
 }
 
+// The page has no scripts, and its content policy allows none.
 var page = template.Must(template.New("").Parse(`<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Hivestash sign-in</title>
 <style>
-:root{color-scheme:light dark;--bg:#fdfaf6;--card:#fff;--line:rgba(15,23,42,.09);--text:#0a0a0a;--muted:#6b7280;--bad:#b91c1c}
-@media (prefers-color-scheme:dark){:root{--bg:#1a1a1a;--card:#262626;--line:rgba(255,255,255,.1);--text:#ededed;--muted:#9ca3af;--bad:#f87171}}
+:root{color-scheme:light dark;--bg:#fdfaf6;--card:#fff;--line:rgba(15,23,42,.12);--text:#0a0a0a;--sub:#4b5563;--bad:#b91c1c;--off:#f6f6f6;--on:#fff8e3;--focus:#9a6700}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1a1a;--card:#262626;--line:rgba(255,255,255,.14);--text:#ededed;--sub:#b4bac4;--bad:#f87171;--off:#2e2e2e;--on:#3d3420;--focus:#f5c542}}
 body{margin:0;padding:8vh 1rem;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,system-ui,sans-serif;overflow-wrap:anywhere}
 main{max-width:26rem;margin:0 auto;padding:1.5rem;background:var(--card);border:1px solid var(--line);border-radius:18px}
-h1{font-size:1.4rem;margin:0 0 1rem}small{color:var(--muted)}label{display:block;margin:.35rem 0}input{accent-color:#f5b301}
+h1{font-size:1.4rem;margin:0 0 1rem}small,.sub{color:var(--sub)}
+hr{margin:1.5rem 0;border:0;border-top:1px solid var(--line)}
+fieldset{min-width:0;margin:0;padding:0;border:0}legend{padding:0;font-size:15px;font-weight:600}fieldset>p{margin:0 0 .85rem}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:1.25rem}
+fieldset label{display:flex;align-items:flex-start;gap:.65rem;cursor:pointer}
+fieldset label b,fieldset label span span{display:block}
+.card{padding:.75rem;border:2px solid var(--line);border-radius:14px;background:var(--off)}
+.card:has(input:checked){border-color:#f5b301;background:var(--on)}
+.check{padding:0 calc(.75rem + 2px)}
+fieldset input{flex:none;width:16px;height:16px;margin:.15rem 0 0}input{accent-color:#f5b301}
 input[type=password]{box-sizing:border-box;width:100%;height:2.5rem;margin-top:.3rem;padding:0 1rem;border:1px solid var(--line);border-radius:14px;background:rgba(127,127,127,.08);color:inherit;font:inherit}
 button{width:100%;height:36px;margin-top:.5rem;border:0;border-radius:99px;background:#f5b301;color:#231900;font:inherit;font-weight:600;cursor:pointer}
+input:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 [role=alert]{color:var(--bad)}
+@media (max-width:30rem){.cards{grid-template-columns:1fr}}
 </style>
 <main>
 <h1>Connect an agent</h1>
@@ -57,14 +69,30 @@ button{width:100%;height:36px;margin-top:.5rem;border:0;border-radius:99px;backg
 <p>Returns to: <b>{{.Redirect}}</b></p>
 <p>The name is chosen by the client. Approve only if you started this connection.</p>
 <form method="post" action="{{.Action}}">
-<p><label><input type="radio" name="grant" value="save"> save: add notes only</label>
-<label><input type="radio" name="grant" value="capture" checked> capture: add and read</label>
-<label><input type="radio" name="grant" value="maintain"> maintain: everything</label></p>
-{{if .Private}}<p><label><input type="checkbox" name="sensitive" value="yes"> Also show <b>sensitive</b> notes. The agent's model provider will receive them.</label></p>{{end}}
+<hr>
+<fieldset>
+<legend>Access</legend>
+<p class="sub">What the agent may do with your notes.</p>
+<div class="cards">
+<label class="card"><input type="radio" name="grant" value="read" required{{if eq .Grant "read"}} checked{{end}}><span><b>Read only</b><span class="sub">Searches and reads notes.</span></span></label>
+<label class="card"><input type="radio" name="grant" value="capture" required{{if eq .Grant "capture"}} checked{{end}}><span><b>Read and write</b><span class="sub">Also adds new notes.</span></span></label>
+</div>
+{{if .Private}}<label class="check"><input type="checkbox" name="sensitive" value="yes"><span><b>Include sensitive notes</b><span class="sub">The agent's model provider will receive them.</span></span></label>{{end}}
+</fieldset>
+<hr>
 <p><label>Owner password<input type="password" name="password" required autocomplete="new-password"></label></p>
 <button>Approve</button>
 </form>
 </main>`))
+
+// preselect is the access the page starts with: read and write, unless the app asks to
+// read and for nothing that writes. Without the condition it is always read and write.
+func preselect(asked oauth2.Arguments) string {
+	if asked.Has(entity.ScopeRead) && !asked.HasOneOf(entity.ScopeSave, entity.ScopeCapture, entity.ScopeMaintain) {
+		return entity.ScopeRead
+	}
+	return entity.ScopeCapture
+}
 
 // Authorize shows the consent page and takes the owner's answer.
 func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
@@ -99,8 +127,10 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 	view := struct {
 		Error, Name, ID, Redirect, Action string
 		Private                           bool
+		Grant                             string // the access picked on the page
 	}{
 		Private: !h.public, ID: ar.GetClient().GetID(), Redirect: ar.GetRedirectURI().String(), Action: "/authorize?" + r.URL.RawQuery,
+		Grant: preselect(ar.GetRequestedScopes()),
 	}
 	view.Name = h.clients.ClientName(view.ID)
 	if view.Name == "" {
@@ -108,6 +138,8 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
+		// Shown again, the page keeps the owner's pick. A choice it does not offer picks none.
+		view.Grant = choice
 		err := h.owner.Check(password)
 		scopes, chosen := h.access.Grant(choice, sensitive, ar.GetRequestedScopes().Has(entity.ScopeOffline))
 		switch {

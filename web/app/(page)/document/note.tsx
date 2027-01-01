@@ -4,15 +4,22 @@ import Link from "next/link";
 
 type Find = (name: string) => string | undefined; // page name -> id
 
-function inline(text: string, find: Find) {
-  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[\[[^[\]\n]+\]\]|\[src:[0-9a-f]+\])/).map((part, i) => {
-    if (i % 2 === 0) return part;
+// The id of a heading, so that [[page#section]] can go to it.
+const anchor = (heading: string) => "section-" + heading.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replaceAll(" ", "-");
+
+// The forms of [[name#section|label]] are those the validator accepts (server/internal/vault/validate.go),
+// with a limit on length and no "[" in the name so that a hostile note cannot make this slow.
+// A table is shown as it was typed, apart from its links.
+function inline(text: string, find: Find, table = false): React.ReactNode[] {
+  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[\[[^[\]|#]{1,200}(?:#[^[\]|]{0,200})?(?:\|[^[\]]{0,200})?\]\]|\[src:[0-9a-f]+\])/).map((part, i) => {
+    if (i % 2 === 0 || (table && !/^(\[\[|\*\*)/.test(part))) return part;
     if (part.startsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
-    if (part.startsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if (table && part.startsWith("**")) return ["**", ...inline(part.slice(2, -2), find, true), "**"];
+    if (part.startsWith("**")) return <strong key={i}>{inline(part.slice(2, -2), find)}</strong>;
     if (part.startsWith("[src:")) return <Link key={i} className="cite" title="Read the original" href={`/document?id=${part.slice(5, 21)}`}>source {part.slice(5, 11)}</Link>;
-    const [name, label = name] = part.slice(2, -2).split("|");
+    const [, page, name, section, label] = /^\[\[(([^\]|#]+)(?:#([^\]|]*))?)(?:\|([^\]]*))?\]\]$/.exec(part)!;
     const id = find(name);
-    return id ? <Link key={i} href={`/document?id=${encodeURIComponent(id)}`}>{label}</Link> : part;
+    return id ? <Link key={i} href={`/document?id=${encodeURIComponent(id)}${section ? "#" + encodeURIComponent(anchor(section)) : ""}`}>{label || page}</Link> : part;
   });
 }
 
@@ -36,7 +43,7 @@ export default function Note({ text, find }: { text: string; find: Find }) {
     } else if (heading) {
       i++;
       const Tag = heading[1].length < 3 ? "h2" : heading[1].length === 3 ? "h3" : "h4";
-      out.push(<Tag key={key}>{inline(heading[2], find)}</Tag>);
+      out.push(<Tag key={key} id={anchor(heading[2])}>{inline(heading[2], find)}</Tag>);
     } else if (line.startsWith("```")) {
       i++;
       const code = take((l) => !l.startsWith("```"));
@@ -45,7 +52,7 @@ export default function Note({ text, find }: { text: string; find: Find }) {
     } else if (line.startsWith(">")) {
       out.push(<blockquote key={key}>{inline(take((l) => l.startsWith(">")).map((l) => l.slice(1).trim()).join(" "), find)}</blockquote>);
     } else if (line.startsWith("|")) {
-      out.push(<pre key={key}>{take((l) => l.startsWith("|")).join("\n")}</pre>);
+      out.push(<pre key={key}>{inline(take((l) => l.startsWith("|")).join("\n"), find, true)}</pre>);
     } else if (item.test(line)) {
       const List = /^\s*\d/.test(line) ? "ol" : "ul";
       const items: string[] = [];
