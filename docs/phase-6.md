@@ -6,24 +6,57 @@ Agents with a key or sign-in that can read may list the shared skills and load o
 ## Pulled forward
 
 - `list_skills` (name, description, version) and `get_skill` (`SKILL.md` and the skill's other
-  files, each with its path). Both need `read`. No tool adds or changes a skill.
+  files, each with its path). Both need `read`. No tool adds, changes or approves a skill.
 - The library is built here and starts empty.
 
 ## What counts as approved
 
-Only what is in the last commit of `hivestash-db`, under `skills/<name>/`. A file that is merely
-in the folder, edited or staged, is not served. There is no passkey approval or signature check
-yet, so **a commit is the approval**: whoever can commit to the clone can add a skill. Today that
-is the owner and the committer, which writes only notes into `inbox/` and the verification fields
-of pages in `wiki/`.
+A skill is served only if both hold:
 
-To add or change a skill, commit it on the host and nothing else with it:
+1. It is in the last commit (`HEAD`) of `hivestash-db`, under `skills/<name>/`. A file that is
+   merely in the folder, edited or staged, is never served.
+2. Its name and version are in the owner's list, `approved-skills.json` in serve's state folder.
+
+**A commit is not an approval.** These can commit to `hivestash-db`: the owner; the `committer`
+(which writes only notes into `inbox/` and verification fields into `wiki/`); the local ingest
+agent, which `AGENTS.md` tells to commit; and anything else that can write to the clone. Nothing
+stops the last two from committing a skill. `AGENTS.md` tells agents not to, which is only a
+rule. What stops the skill from being served is that its version is not in the list. Any change
+to any file gives a new version, so it needs approval again. A missing or damaged list approves
+nothing.
+
+The list is outside the clone, in the state volume that only `serve` mounts. It can be written by
+`serve` and by whoever can run a command in its container: **on the host, that is root and every
+user with access to Docker**. An agent running as such a user can approve a skill itself. Keep
+agents that read untrusted text away from Docker. A passkey or signature check would close this;
+neither is built.
+
+## Approving and withdrawing
+
+Commit the skill, naming only its folder:
 
 ```sh
-git add skills/<name> && git commit -m "approve skill <name>" -- skills/<name>
+git add skills/<name> && git commit -m "add skill <name>" -- skills/<name>
 ```
 
-To withdraw one, delete its folder and commit that the same way. It applies from the next call.
+Then, where `serve` runs:
+
+```sh
+docker compose exec serve hivestash skills approve <name>
+docker compose exec serve hivestash skills withdraw <name>
+```
+
+`approve` prints every committed file of the skill, with characters a terminal would hide or obey
+written out, and asks you to type the name. It approves the version it printed: if the commit
+changes meanwhile, it refuses. `withdraw` needs no commit and applies from the next call. Without
+Docker, run `hivestash skills ...` with the same `HIVESTASH_DB` and `HIVESTASH_STATE` as `serve`.
+
+No new setting or mount is needed. The state volume must persist; if it is lost, nothing is
+served until approved again.
+
+The dashboard's propose and approve steps are to use the same list, through `serve`'s panel API
+and `SkillApprovalUsecase` (`Review`, `Approve(name, version)`, `Withdraw`). The web container and
+the committer do not mount the list and must not.
 
 ## A skill's folder
 
@@ -56,11 +89,16 @@ The version is a SHA-256 over every file's path and content. It does not cover t
 ## Not done
 
 - Passkey approval, signed commits and the alert for unsigned ones. Agents cannot propose skills.
+- Approval in the dashboard. No commit hook guards `skills/`.
 - The command that copies skills to machines, its hash check and removal of withdrawn skills.
 - The record of the agents, operating systems and tools each skill needs (the standard's
   `compatibility` field is not read).
 - The MCP Skills extension.
 - A secret scan of skills when they are served. Only the database's commit hook scans them, if installed.
-- The web app's Skills page still shows `SKILL.md` as it is in the folder, committed or not.
+- The web app's Skills page still shows `SKILL.md` as it is in the folder, approved or not.
+- The database's commit hook validates every page, so an invalid page also blocks a commit that
+  only changes a skill. `withdraw` still works.
+- Every call reads the whole library, and the number of skills has no limit.
+- A broken skill is logged again on every call.
 - A normal page or note that names a sensitive skill in its own text is not redacted.
 - The "done when" of phase 6 has not been tried with two real agents.
