@@ -183,9 +183,13 @@ a { color: var(--accent); }
 /* Only Hivestash */
 .inline-form.end { margin-left: auto; justify-content: flex-end; }
 .card-head .inline-form input { width: 12rem; }
-.who { width: 10rem; overflow-wrap: anywhere; }
+.who { width: 8.5rem; overflow-wrap: anywhere; }
 .who strong { display: block; }
 .who .muted { font-size: 12px; }
+.row-buttons { display: flex; gap: .5rem; }
+.row-buttons .btn.small { min-width: 6.25rem; }
+/* Held at the top, so that the switch stays under the pointer when the text below it changes. */
+.made { margin-top: 8dvh; max-height: 84dvh; }
 .keybox { display: flex; align-items: center; gap: .25rem; min-width: 0; }
 .keybox code { padding: .45rem .7rem; border-radius: 12px; background: var(--inset); border: 1px solid var(--border); }
 a.cite { text-decoration: none; }
