@@ -43,7 +43,13 @@ func (r hivestashDBReaderImpl) Skills() ([]entity.Document, error) { return vaul
 func (r hivestashDBReaderImpl) MaxBytes() (int64, error) { return maxBytes(r.dir) }
 
 func (r hivestashDBReaderImpl) OwnRules() (string, error) {
-	b, err := os.ReadFile(filepath.Join(r.dir, "AGENTS.md"))
+	// Every reading agent is shown this, so a link leading out of the database is not followed.
+	root, err := os.OpenRoot(r.dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	b, err := root.ReadFile("AGENTS.md")
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
