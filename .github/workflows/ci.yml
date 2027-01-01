@@ -53,7 +53,7 @@ jobs:
           docker compose up -d
       - name: Check the pages, sign-in and the committer's socket
         run: |
-          get() { curl -sS --retry 10 --retry-all-errors --max-time 10 "$@"; }
+          get() { curl -sS --retry 30 --retry-delay 2 --retry-all-errors --max-time 10 "$@"; }
           get -f http://127.0.0.1:8795/.well-known/oauth-authorization-server
           get -f http://127.0.0.1:8795/.well-known/oauth-protected-resource/mcp
           test "$(get -o /dev/null -w '%{http_code}' http://127.0.0.1:8795/mcp)" = 401
