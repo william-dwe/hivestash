@@ -63,7 +63,7 @@ func record(req oauth2.Requester) stored {
 // ClientScopes are what a client may ask for. "sensitive" is never advertised: only
 // the owner's tick grants it.
 func ClientScopes() []string {
-	return []string{entity.ScopeSensitive, entity.ScopeOffline, entity.ScopeSave, entity.ScopeCapture, entity.ScopeMaintain}
+	return []string{entity.ScopeSensitive, entity.ScopeOffline, entity.ScopeRead, entity.ScopeSave, entity.ScopeCapture, entity.ScopeMaintain}
 }
 
 // OpenSessionRepository opens the database at path; empty keeps records in memory.
