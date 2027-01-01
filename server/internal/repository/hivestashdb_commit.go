@@ -8,7 +8,9 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -290,6 +292,10 @@ func (r hivestashDBWriterImpl) record(ctx context.Context, dir, message string, 
 	if err != nil {
 		return err
 	}
+	// Git only warns about a path it will not have, and leaves it out. Then no commit is made.
+	if err := r.intended(ctx, head, strings.TrimSpace(tree), j); err != nil {
+		return err
+	}
 	if err := r.nextIndex(ctx, dir, entries); err != nil {
 		return err
 	}
@@ -313,6 +319,58 @@ func (r hivestashDBWriterImpl) record(ctx context.Context, dir, message string, 
 // removal is the line that makes update-index drop a path. Ids are as long as the repository's.
 func removal(head, path string) string {
 	return "0 " + strings.Repeat("0", len(head)) + "\t" + path + "\x00"
+}
+
+// holds reports whether the entries of a tree are what the changes ask for.
+func holds(entries string, changes []change) bool {
+	for _, c := range changes {
+		if c.Blob == "" && strings.Contains(entries, "\t"+c.Path+"\x00") ||
+			c.Blob != "" && !strings.Contains(entries, " "+c.Blob+"\t"+c.Path+"\x00") {
+			return false
+		}
+	}
+	return true
+}
+
+// entries lists what a commit or tree has at the paths of the changes.
+func (r hivestashDBWriterImpl) entries(ctx context.Context, tree string, changes []change) (string, error) {
+	args := []string{"ls-tree", "-z", tree, "--"}
+	for _, c := range changes {
+		args = append(args, c.Path)
+	}
+	return r.run(ctx, "", "", args...)
+}
+
+// intended refuses a tree that is not the last commit plus exactly these changes.
+func (r hivestashDBWriterImpl) intended(ctx context.Context, head, tree string, j journal) error {
+	entries, err := r.entries(ctx, tree, j.Changes)
+	if err != nil {
+		return err
+	}
+	exactly := holds(entries, j.Changes)
+	if head != "" {
+		out, err := r.run(ctx, "", "", "diff-tree", "-r", "-z", "--name-only", "--no-renames", head, tree)
+		if err != nil {
+			return err
+		}
+		for _, p := range strings.FieldsFunc(out, func(c rune) bool { return c == 0 }) {
+			exactly = exactly && slices.ContainsFunc(j.Changes, func(c change) bool { return c.Path == p })
+		}
+	}
+	if !exactly {
+		return errors.New("git would not commit exactly these files")
+	}
+	return nil
+}
+
+// ownPath refuses a path of a journal that the writer could not have meant: one that is not
+// plain, leads through a link, or deletes anything but a file of a skill. Whoever can write in
+// .git can leave a journal behind.
+func (r hivestashDBWriterImpl) ownPath(c change) error {
+	if !filepath.IsLocal(c.Path) || path.Clean(c.Path) != c.Path || c.Blob == "" && !strings.HasPrefix(c.Path, "skills/") {
+		return fmt.Errorf("the journal names %q, which is not a path it may change", c.Path)
+	}
+	return r.noLink(c.Path)
 }
 
 // newIndex returns the path of the private index, with nothing there.
@@ -363,28 +421,28 @@ func (r hivestashDBWriterImpl) finish(ctx context.Context, dir string, j journal
 	}
 	entries := ""
 	if head != "" {
-		args := []string{"ls-tree", "-z", head, "--"}
+		var ours []change // Git stops at a path outside the repository
 		for _, c := range j.Changes {
-			args = append(args, c.Path)
+			if filepath.IsLocal(c.Path) {
+				ours = append(ours, c)
+			}
 		}
-		if entries, err = r.run(ctx, "", "", args...); err != nil {
+		if entries, err = r.entries(ctx, head, ours); err != nil {
 			return err
 		}
 	}
-	committed := true
-	removals := ""
+	committed, removals := holds(entries, j.Changes), ""
 	for _, c := range j.Changes {
-		if c.Blob == "" { // deleted
-			committed = committed && !strings.Contains(entries, "\t"+c.Path+"\x00")
+		if c.Blob == "" {
 			removals += removal(head, c.Path)
-			continue
 		}
-		committed = committed && strings.Contains(entries, " "+c.Blob+"\t"+c.Path+"\x00")
 	}
 	index := filepath.Join(dir, indexName)
 	if !committed {
 		for i, c := range j.Changes {
-			_ = os.Remove(r.waiting(i, c))
+			if r.ownPath(c) == nil {
+				_ = os.Remove(r.waiting(i, c))
+			}
 		}
 		_ = os.Remove(index)
 		return errors.Join(errNotCommitted, os.Remove(filepath.Join(dir, lockName)))
@@ -396,7 +454,11 @@ func (r hivestashDBWriterImpl) finish(ctx context.Context, dir string, j journal
 	}
 	var misplaced error
 	for i, c := range j.Changes {
-		if err := r.place(r.waiting(i, c), c); err != nil {
+		err := r.ownPath(c)
+		if err == nil {
+			err = r.place(r.waiting(i, c), c)
+		}
+		if err != nil {
 			misplaced = errors.Join(misplaced, fmt.Errorf("%s is committed but not in place: %w", c.Path, err))
 		}
 	}

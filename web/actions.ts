@@ -70,7 +70,7 @@ async function decide(route: "approve" | "reject" | "remove", body: object) {
     unstable_rethrow(e);
     const status = /panel API (\d+)/.exec(String(e))?.[1];
     // 502 is a decision that got half way.
-    failed = status === "409" ? "changed" : status === "502" ? (route === "remove" ? "notdeleted" : "notrecorded") : "failed";
+    failed = status === "423" ? (route === "remove" ? "keptremove" : "kept") : status === "409" ? "changed" : status === "502" ? (route === "remove" ? "notdeleted" : "notrecorded") : "failed";
   }
   redirect(failed ? `/kb/skills?error=${failed}` : "/kb/skills");
 }

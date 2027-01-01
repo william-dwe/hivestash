@@ -12,6 +12,8 @@ const errors: Record<string, string> = {
   changed: "It changed after you opened it, so nothing was done. Review it again.",
   notrecorded: "The files were committed, but the approval was not recorded, so agents cannot load this version. Review and approve it again.",
   notdeleted: "Agents can no longer load the skill, but its files could not be deleted. Remove it again.",
+  kept: "Nothing was changed: the skill's folder holds changes that are not committed, which this would destroy. Commit or discard them, then approve again.",
+  keptremove: "Agents can no longer load the skill. No file was deleted: its folder holds changes that are not committed. Commit or discard them, then remove it again from its review.",
   failed: "That could not be saved. Check the list below before trying again.",
 };
 const kinds = { new: "New", update: "Update", unapproved: "Not approved" };

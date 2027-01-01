@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -80,8 +81,10 @@ func (u *skillProposalUsecaseImpl) Propose(agent entity.Agent, in SkillProposalI
 	}
 	err := u.proposals.Put(entity.SkillProposal{Name: in.Name, Files: in.Files, Source: in.Source, Author: agent.Author(),
 		WorksWith: in.WorksWith, Needs: in.Needs, Sensitivity: in.Sensitivity, Proposed: time.Now().UTC()})
-	if err != nil {
+	// Any other failure may name a path of the server, which is not the agent's to know.
+	if err != nil && !errors.Is(err, errorlist.ErrRefused) {
 		log.Print(err)
+		return errorlist.ErrNotStored
 	}
 	return err
 }

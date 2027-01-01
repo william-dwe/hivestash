@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -65,6 +66,9 @@ func ProposedSkill(name string, files []entity.SkillFile) (entity.Skill, error) 
 	return Skill(name, files)
 }
 
+// gitAliasRe matches the other spellings of .git that Git refuses, and would leave out.
+var gitAliasRe = regexp.MustCompile(`(?i)^git~1($|[ .:])`)
+
 // skillPath allows a plain relative path with no hidden parts: none that leads out, and
 // none that Git or the committer reads as its own.
 func skillPath(p string) error {
@@ -79,6 +83,9 @@ func skillPath(p string) error {
 	for _, part := range strings.Split(p, "/") {
 		if strings.HasPrefix(part, ".") || len(part) > maxSkillPart {
 			return fmt.Errorf("no part may start with a dot or exceed %d bytes", maxSkillPart)
+		}
+		if gitAliasRe.MatchString(part) {
+			return errors.New("is another spelling of .git, which Git refuses")
 		}
 	}
 	return nil

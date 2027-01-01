@@ -67,6 +67,9 @@ func (r committerClientImpl) post(ctx context.Context, route string, in any) (st
 	if err != nil {
 		return "", err
 	}
+	if res.StatusCode == http.StatusLocked {
+		return "", errorlist.ErrUncommitted
+	}
 	if res.StatusCode == http.StatusConflict {
 		return "", errorlist.ErrChanged
 	}

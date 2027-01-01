@@ -54,7 +54,7 @@ change it. The price: a waiting proposal is not in Git and is lost with the stat
 
 - One agent has one waiting proposal per name; proposing it again replaces it. At most 20 wait.
 - A proposal holds text files only, within the limits below, with plain relative paths and no
-  part starting with a dot. The secret scan runs on every file, path and detail.
+  part starting with a dot or spelling `.git` another way (`git~1`). The secret scan runs on every file, path and detail.
 - The author recorded is that of the key or sign-in.
 - A proposal names every file the skill is to have. A file it leaves out is deleted.
 
@@ -62,13 +62,20 @@ On the Skills page, **Review** shows every file in full as plain text. For an up
 marked against the approved version; if that version is not what is committed, nothing is marked
 as already approved. Control, direction and invisible characters, unusual spaces and private-use
 characters are written as `<U+....>`, and every line is laid out in the order it is stored.
+Files committed in the skill's folder that nobody approved, and that Approve would delete or
+replace, are shown too, whether or not the folder makes a valid skill. A file that is not text,
+or too large, is listed by name only.
 
 - **Approve** applies to exactly what was shown: if the proposal, its details, the committed
-  skill or the approval changed since, it refuses. The `committer` makes one commit holding the
+  folder or the approval changed since, it refuses. The `committer` makes one commit holding the
   skill's files, then `serve` records that version in the list with the date and the Sensitive box.
-  The box starts ticked unless the proposal says `normal`, and always for an update of a
-  sensitive skill. The box decides, whatever `SKILL.md` says. The commit message records the
+  The box starts ticked unless the proposal says `normal`, and also for an update of a sensitive
+  skill or when the earlier choice is not known. The box decides, whatever `SKILL.md` says. The commit message records the
   author, source, agents and needs. Nothing new is committed if the files already are as approved.
+- The `committer` makes no commit unless it holds exactly the intended files and deletions.
+- Approve and Remove refuse, and change no file, if they would write over or delete something
+  that is in no commit: an edited, staged or untracked file. A difference in line ends alone does
+  not count. Remove has by then withdrawn the approval.
 - **Reject** drops the proposal.
 - **Remove** withdraws the approval first, then the `committer` deletes the files in one commit.
 - A skill committed by hand shows as **Not approved**, with the same review and Approve.
@@ -150,6 +157,10 @@ The version is a SHA-256 over every file's path and content. It does not cover t
 - The committer refuses to write through a link in the clone, but checks before it writes, so
   something swapping a folder for a link at that moment is not caught.
 - Look-alike letters are not marked in a review.
+- One agent can fill all 20 places, and Reject is only in the full review, which for a skill of
+  very many lines is heavy for the browser.
+- A folder with very many committed files (thousands, by hand) can make the commit fail with its
+  lock left behind, which also stops notes from being saved until the lock is removed.
 - The command that copies skills to machines, its hash check and removal of withdrawn skills.
 - The agents and needs of a skill are only in its commit message (the standard's `compatibility`
   field is not read).

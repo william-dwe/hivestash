@@ -5,7 +5,7 @@ import { day } from "./when";
 import { Cancel, ReviewPopup } from "./review";
 
 const marks = { " ": "  ", "+": "+ ", "-": "- " };
-const tone = { new: "good", changed: "warn", deleted: "bad", same: "" };
+const tone = { new: "good", changed: "warn", deleted: "bad", same: "", "will be deleted": "bad", "will be replaced": "warn" };
 
 // Everything the owner sees before deciding. Every text is plain text: the panel API has already
 // written out the characters that would not show.
@@ -28,23 +28,29 @@ export default function Details({ r }: { r: SkillReview }) {
         )}
         {r.note && <p className="alert warn">{r.note}</p>}
         {r.script && <p className="alert warn">This skill includes a script. Agents may run it on your machines.</p>}
-        {r.files.map((f) => (
-          <section key={f.path}>
-            <h4>
-              <span className="as-stored">{f.path}</span>
-              {update && f.status !== "same" && <span className={`badge ${tone[f.status]}`}>{f.status}</span>}
-            </h4>
-            <pre>
-              {f.lines.map((l, n) => (
-                <i key={n} className={update ? { " ": undefined, "+": "add", "-": "del" }[l.op] : undefined}>
-                  {update && marks[l.op]}{l.text}
-                  {update && l.noeol && f.status === "changed" && <small> (no new line at the end)</small>}
-                </i>
-              ))}
-              {f.lines.length === 0 && <i><small>empty file</small></i>}
-            </pre>
-          </section>
-        ))}
+        {r.files.map((f) => {
+          // A committed file that will be lost is all lines that go, whatever the kind of review.
+          const marked = update || f.status.startsWith("will be");
+          return (
+            <section key={`${f.path} ${f.status}`}>
+              <h4>
+                <span className="as-stored">{f.path}</span>
+                {marked && f.status !== "same" && <span className={`badge ${tone[f.status]}`}>{f.status}</span>}
+              </h4>
+              {f.note ? <p className="muted">{f.note}</p> : (
+                <pre>
+                  {f.lines.map((l, n) => (
+                    <i key={n} className={marked ? { " ": undefined, "+": "add", "-": "del" }[l.op] : undefined}>
+                      {marked && marks[l.op]}{l.text}
+                      {update && l.noeol && f.status === "changed" && <small> (no new line at the end)</small>}
+                    </i>
+                  ))}
+                  {f.lines.length === 0 && <i><small>empty file</small></i>}
+                </pre>
+              )}
+            </section>
+          );
+        })}
         <form action={approveSkill} className="stack">
           <input type="hidden" name="id" value={r.id} />
           <input type="hidden" name="token" value={r.token} />

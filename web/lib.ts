@@ -15,7 +15,7 @@ export type SkillList = { waiting: WaitingSkill[]; skills: { name: string; descr
 export type SkillReview = WaitingSkill & {
   source?: string; works?: string; needs?: string; replaces?: string; note?: string; script: boolean; sensitive: boolean;
   changed: number; token: string;
-  files: { path: string; status: "same" | "new" | "changed" | "deleted"; lines: { op: " " | "+" | "-"; text: string; noeol?: boolean }[] }[];
+  files: { path: string; status: "same" | "new" | "changed" | "deleted" | "will be deleted" | "will be replaced"; note?: string; lines: { op: " " | "+" | "-"; text: string; noeol?: boolean }[] }[];
 };
 export type Agent = { client: string; name: string; since: string; scopes: string[]; key: boolean; used?: string; token?: string };
 

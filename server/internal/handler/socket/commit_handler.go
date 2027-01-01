@@ -80,6 +80,9 @@ func (h *CommitHandler) Skill(w http.ResponseWriter, r *http.Request) {
 	}
 	err := h.commit.Skill(r.Context(), in)
 	switch {
+	case errors.Is(err, errorlist.ErrUncommitted):
+		log.Print(err)
+		http.Error(w, err.Error(), http.StatusLocked)
 	case errors.Is(err, errorlist.ErrChanged):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, errorlist.ErrRefused):

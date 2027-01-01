@@ -24,6 +24,8 @@ type HivestashDBReader interface {
 	Raw() ([]entity.Document, error)
 	// CommittedSkills returns the skills as committed. Agents get only the approved ones.
 	CommittedSkills(ctx context.Context) ([]entity.Skill, error)
+	// SkillFolder returns what is committed under skills/<name>/, valid skill or not.
+	SkillFolder(ctx context.Context, name string) (id string, files []entity.CommittedFile, err error)
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
 	MaxBytes() (int64, error)  // the most one note may hold
 }
@@ -72,8 +74,8 @@ type HivestashDBWriter interface {
 	// Rewrite commits new text for a page that Docs listed, or returns ErrChanged if the page no
 	// longer has the version given. The page changes once committed.
 	Rewrite(ctx context.Context, path, version, text, message string) error
-	// SkillVersion returns the version of a skill as committed, or "" if there is no usable one.
-	SkillVersion(ctx context.Context, name string) (string, error)
+	// SkillFolder is the reader's: the committer checks what it is about to replace.
+	SkillFolder(ctx context.Context, name string) (id string, files []entity.CommittedFile, err error)
 	// WriteSkill makes skills/<name>/ hold exactly these files, in one commit. No files
 	// deletes the skill.
 	WriteSkill(ctx context.Context, name string, files []entity.SkillFile, message string) error

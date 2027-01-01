@@ -275,7 +275,7 @@ td.do { text-align: right; }
 .review h3 { overflow-wrap: anywhere; }
 .review h4 { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .35rem; font-size: 13px; overflow-wrap: anywhere; }
 /* Characters stay in the order they are stored in, also those of right-to-left scripts. */
-.review pre, .review .as-stored { direction: ltr; unicode-bidi: bidi-override; }
+.review pre, .review pre i, .review .as-stored { direction: ltr; unicode-bidi: bidi-override; }
 .review pre { margin: 0; }
 .review pre i { display: block; min-height: 1lh; margin: 0 -.4rem; padding: 0 .4rem; border-radius: 5px; font-style: normal; }
 .review pre i.add { background: color-mix(in srgb, var(--green) 16%, transparent); }

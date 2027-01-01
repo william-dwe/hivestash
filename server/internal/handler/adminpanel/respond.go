@@ -31,6 +31,8 @@ func fail(w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	case errors.Is(err, errorlist.ErrChanged), errors.Is(err, errorlist.ErrSkillChanged):
 		status = http.StatusConflict
+	case errors.Is(err, errorlist.ErrUncommitted):
+		status = http.StatusLocked
 	// A decision that got half way. The web app tells the two apart by what was asked.
 	case errors.Is(err, errorlist.ErrNotRecorded), errors.Is(err, errorlist.ErrNotDeleted):
 		status = http.StatusBadGateway

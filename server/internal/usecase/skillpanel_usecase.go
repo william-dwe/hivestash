@@ -51,11 +51,14 @@ type SkillList struct {
 	Skills  []ListedSkill  `json:"skills"`
 }
 
-// ReviewFile is one file under review. Status is "same", "new", "changed" or "deleted".
+// ReviewFile is one file under review. Status is "same", "new", "changed" or "deleted", and
+// "will be deleted" or "will be replaced" for a committed file nobody approved. Unshown says why
+// such a file's lines are not given.
 type ReviewFile struct {
-	Path   string     `json:"path"`
-	Status string     `json:"status"`
-	Lines  []DiffLine `json:"lines"`
+	Path    string     `json:"path"`
+	Status  string     `json:"status"`
+	Lines   []DiffLine `json:"lines"`
+	Unshown string     `json:"note,omitempty"`
 }
 
 // SkillReview is everything the owner is shown before deciding. Every text has its hidden
@@ -75,7 +78,7 @@ type SkillReview struct {
 
 	proposal        *repository.StoredProposal
 	files           []entity.SkillFile
-	version, commit string // of what is shown, and of what is committed now
+	version, folder string // of what is shown, and Git's id of the committed folder
 	secret          error
 }
 
@@ -256,7 +259,12 @@ func (u *skillPanelUsecaseImpl) Review(ctx context.Context, id string) (SkillRev
 	}
 	r.Name, r.Description, r.files, r.version = name, vault.Visible(s.Description), s.Files, s.Version
 	now, isCommitted := committed[name]
-	r.commit = now.Version
+	folder, there, err := u.c.HivestashDBReader.SkillFolder(ctx, name)
+	if err != nil {
+		log.Print(err)
+		return r, errorlist.ErrKnowledgeBase
+	}
+	r.folder = folder
 
 	// Lines are marked as unchanged only against a version the owner approved.
 	var before []entity.SkillFile
@@ -265,7 +273,10 @@ func (u *skillPanelUsecaseImpl) Review(ctx context.Context, id string) (SkillRev
 		if !byHand {
 			r.Kind = "update"
 		}
-		if isCommitted && a.Version == now.Version {
+		approvedNow := isCommitted && a.Version == now.Version
+		// What was chosen before is not known: tick the box.
+		r.Sensitive = r.Sensitive || a.Sensitive == nil && (byHand || !approvedNow)
+		if approvedNow {
 			before, r.Replaces = now.Files, a.Date
 			r.Sensitive = r.Sensitive || approvedOnly([]entity.Skill{now}, approved)[0].Sensitive
 		}
@@ -287,8 +298,14 @@ func (u *skillPanelUsecaseImpl) Review(ctx context.Context, id string) (SkillRev
 	}
 	r.Script = hasScript(s.Files)
 	r.Files, r.Changed = reviewFiles(before, s.Files)
+	if !byHand && before == nil {
+		if lost := lostFiles(there, s.Files); len(lost) > 0 {
+			r.Files = append(r.Files, lost...)
+			r.Note = strings.TrimSpace(r.Note + " Approve deletes or replaces files committed in this folder that nobody approved. They are shown below.")
+		}
+	}
 
-	shown, err := json.Marshal([]any{id, r.proposal, r.version, r.commit, approved[name]})
+	shown, err := json.Marshal([]any{id, r.proposal, r.version, r.folder, approved[name]})
 	if err != nil {
 		return r, err
 	}
@@ -341,6 +358,26 @@ func reviewFiles(before, after []entity.SkillFile) (files []ReviewFile, changed 
 	return files, changed
 }
 
+// lostFiles are the committed files that committing these would delete or replace.
+func lostFiles(committed []entity.CommittedFile, proposed []entity.SkillFile) []ReviewFile {
+	var lost []ReviewFile
+	for _, f := range committed {
+		status := "will be deleted"
+		if i := slices.IndexFunc(proposed, func(p entity.SkillFile) bool { return p.Path == f.Path }); i >= 0 {
+			if f.Unshown == "" && proposed[i].Text == f.Text {
+				continue
+			}
+			status = "will be replaced"
+		}
+		lines := diffLines(f.Text, "")
+		if lines == nil {
+			lines = []DiffLine{}
+		}
+		lost = append(lost, ReviewFile{Path: vault.Visible(f.Path), Status: status, Lines: lines, Unshown: f.Unshown})
+	}
+	return lost
+}
+
 // current is Review, if what it shows is still what the token stands for.
 func (u *skillPanelUsecaseImpl) current(ctx context.Context, id, token string) (SkillReview, error) {
 	r, err := u.Review(ctx, id)
@@ -366,12 +403,15 @@ func (u *skillPanelUsecaseImpl) Approve(ctx context.Context, id, token string, s
 		return r.secret
 	}
 	if r.proposal != nil {
-		verb := map[bool]string{false: "add", true: "update"}[r.commit != ""]
+		verb := map[bool]string{false: "add", true: "update"}[r.folder != ""]
 		message := fmt.Sprintf("%s skill %s\n\nProposed by: %s\nSource: %s\nWorks with: %s\nNeeds: %s",
 			verb, r.Name, oneLine(r.From), oneLine(r.Source), oneLine(r.Works), oneLine(r.Needs))
-		err := u.c.CommitterClient.Skill(ctx, entity.SkillChange{Name: r.Name, Files: r.files, Base: r.commit, Message: message})
+		err := u.c.CommitterClient.Skill(ctx, entity.SkillChange{Name: r.Name, Files: r.files, Base: r.folder, Message: message})
 		if errors.Is(err, errorlist.ErrChanged) {
 			return errorlist.ErrSkillChanged
+		}
+		if errors.Is(err, errorlist.ErrUncommitted) {
+			return err
 		}
 		if err != nil {
 			log.Print(err)
@@ -421,6 +461,9 @@ func (u *skillPanelUsecaseImpl) Remove(ctx context.Context, name string) error {
 	}
 	if err := u.c.CommitterClient.Skill(ctx, entity.SkillChange{Name: name, Message: "remove skill " + name}); err != nil {
 		log.Print(err)
+		if errors.Is(err, errorlist.ErrUncommitted) {
+			return err
+		}
 		return errorlist.ErrNotDeleted
 	}
 	return nil

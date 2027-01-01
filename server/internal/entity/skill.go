@@ -19,6 +19,10 @@ type Skill struct {
 // SkillFile is one text file of a skill.
 type SkillFile struct{ Path, Text string } // the path is within the skill's folder
 
+// CommittedFile is a file under a skill's folder in the last commit. One that cannot be shown
+// says why in Unshown.
+type CommittedFile struct{ Path, Text, Unshown string }
+
 // SkillProposal is a new or changed skill an agent asks the owner to approve. Nothing loads it.
 type SkillProposal struct {
 	Name             string
@@ -53,6 +57,6 @@ func (a *SkillApproval) UnmarshalJSON(b []byte) error {
 type SkillChange struct {
 	Name    string      `json:"name"`
 	Files   []SkillFile `json:"files"`
-	Base    string      `json:"base"` // the committed version the owner saw; "" if none
+	Base    string      `json:"base"` // Git's id of the committed folder the owner saw; "" if none
 	Message string      `json:"message"`
 }

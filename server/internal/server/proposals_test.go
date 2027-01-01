@@ -91,15 +91,15 @@ type reviewView struct {
 	Script, Sensitive                                                 bool
 	Changed                                                           int
 	Files                                                             []struct {
-		Path, Status string
-		Lines        []reviewLine
+		Path, Status, Note string
+		Lines              []reviewLine
 	}
 }
 
 func (r reviewView) file(path string) string {
 	for _, f := range r.Files {
 		if f.Path == path {
-			out := f.Status + "\n"
+			out := f.Status + "\n" + f.Note + "\n"
 			for _, l := range f.Lines {
 				out += l.Op + l.Text + "\n"
 			}
@@ -668,5 +668,177 @@ func TestTheBoxFollowsAFileThatSaysSensitive(t *testing.T) {
 	}
 	if !strings.Contains(r.file("SKILL.md"), "x<U+E000>y<U+2800>z") {
 		t.Error(r.file("SKILL.md"))
+	}
+}
+
+// Git refuses some names as other spellings of .git, and would leave the file out of the commit.
+func TestNamesGitRefusesCannotBeProposed(t *testing.T) {
+	l := newLibrary(t)
+	for _, p := range []string{"git~1", "a/GIT~1", "Git~1.", "git~1 . ", "git~1:x", "git~1/x.md"} {
+		if out, ok := l.propose(proposal("tea-making", nil, p, "x")); ok {
+			t.Errorf("%q accepted: %s", p, out)
+		}
+	}
+	l.mustPropose(proposal("tea-making", nil, "git~10.md", "x", "agit~1", "x"))
+}
+
+// inReview returns the review of the only thing waiting.
+func (l *library) only() (r reviewView) {
+	l.t.Helper()
+	w := l.skills().Waiting
+	if len(w) != 1 {
+		l.t.Fatal("waiting:", w)
+	}
+	if code := l.do("GET", "/skill?id="+w[0].ID, "", &r); code != 200 {
+		l.t.Fatal("review:", code)
+	}
+	return r
+}
+
+func TestWhatApproveDeletesOrReplacesIsShown(t *testing.T) {
+	l := newLibrary(t)
+	// A folder that is not yet a skill: no SKILL.md, and a file that is not text.
+	write(t, l.db, "skills/tea-making/draft.md", "my only draft\n")
+	write(t, l.db, "skills/tea-making/cup.bin", "a\x00b")
+	commitSkills(t, l.db)
+	l.mustPropose(proposal("tea-making", nil))
+	r := l.only()
+	if got := r.file("draft.md"); !strings.HasPrefix(got, "will be deleted") || !strings.Contains(got, "-my only draft") {
+		t.Errorf("draft.md: %q", got)
+	}
+	if got := r.file("cup.bin"); !strings.HasPrefix(got, "will be deleted") || !strings.Contains(got, "cannot be shown") {
+		t.Errorf("cup.bin: %q", got)
+	}
+	if !strings.Contains(r.Note, "deletes") {
+		t.Error("note:", r.Note)
+	}
+	// The folder changes after the owner opened it.
+	write(t, l.db, "skills/tea-making/second.md", "another\n")
+	commitSkills(t, l.db)
+	if code := l.approve(r, false); code != 409 {
+		t.Error("deleted a file that was not shown:", code)
+	}
+	if code := l.approve(l.only(), false); code != 200 {
+		t.Fatal(code)
+	}
+	if _, err := os.Stat(filepath.Join(l.db, "skills/tea-making/second.md")); !os.IsNotExist(err) {
+		t.Error("not deleted:", err)
+	}
+}
+
+func TestAnUnapprovedCopyThatWillBeLostIsShown(t *testing.T) {
+	l := newLibrary(t)
+	write(t, l.db, "skills/tea-making/SKILL.md", skillMD("tea-making", normal, "The owner's own text."))
+	write(t, l.db, "skills/tea-making/mine.md", "mine\n")
+	write(t, l.db, "skills/tea-making/same.md", "same\n")
+	commitSkills(t, l.db)
+	l.mustPropose(proposal("tea-making", nil, "same.md", "same\n"))
+	var r reviewView
+	for _, w := range l.skills().Waiting {
+		if w.Kind != "unapproved" {
+			l.do("GET", "/skill?id="+w.ID, "", &r)
+		}
+	}
+	var lost []string
+	for _, f := range r.Files {
+		if strings.HasPrefix(f.Status, "will be") {
+			out := f.Path + " " + f.Status
+			for _, line := range f.Lines {
+				out += "|" + line.Op + line.Text
+			}
+			lost = append(lost, out)
+		}
+	}
+	all := strings.Join(lost, "\n")
+	for _, want := range []string{"SKILL.md will be replaced", "-The owner's own text.", "mine.md will be deleted|-mine"} {
+		if !strings.Contains(all, want) {
+			t.Error("missing", want, "in", all)
+		}
+	}
+	if strings.Contains(all, "same.md") {
+		t.Error("an identical file is not lost:", all)
+	}
+}
+
+func TestUncommittedEditsAreKept(t *testing.T) {
+	l := newLibrary(t)
+	l.publishNew("tea-making", "notes.md", "committed\n")
+	kept := func(name, want string) {
+		t.Helper()
+		if b, err := os.ReadFile(filepath.Join(l.db, "skills/tea-making", name)); err != nil || string(b) != want {
+			t.Error(name, "lost:", string(b), err)
+		}
+	}
+	refused := func(why string) {
+		t.Helper()
+		if code := l.approve(l.review("tea-making"), false); code != 423 {
+			t.Error(why, code)
+		}
+		if got, ok := l.served("tea-making"); !ok || l.commits() != 1 || strings.Contains(got, "updated") {
+			t.Error(why, "something changed:", got, l.commits())
+		}
+	}
+	l.mustPropose(proposal("tea-making", nil, "notes.md", "updated\n", "more.md", "updated\n"))
+	// An edit of a file that would be replaced.
+	write(t, l.db, "skills/tea-making/notes.md", "not yet committed\n")
+	refused("edited:")
+	kept("notes.md", "not yet committed\n")
+	// A staged edit, with the file itself put back.
+	git(t, l.db, "add", "skills/tea-making/notes.md")
+	write(t, l.db, "skills/tea-making/notes.md", "committed\n")
+	refused("staged:")
+	git(t, l.db, "reset", "-q", "--", "skills")
+	// An untracked file where a new one belongs.
+	write(t, l.db, "skills/tea-making/more.md", "untracked\n")
+	refused("untracked:")
+	kept("more.md", "untracked\n")
+	if err := os.Remove(filepath.Join(l.db, "skills/tea-making/more.md")); err != nil {
+		t.Fatal(err)
+	}
+	// Line ends alone are not an edit.
+	write(t, l.db, "skills/tea-making/notes.md", "committed\r\n")
+	if code := l.approve(l.review("tea-making"), false); code != 200 {
+		t.Fatal("line ends:", code)
+	}
+	// Remove withdraws, and deletes nothing.
+	write(t, l.db, "skills/tea-making/more.md", "not yet committed\n")
+	if code := l.do("POST", "/skill/remove", `{"name":"tea-making"}`, nil); code != 423 {
+		t.Error("remove:", code)
+	}
+	kept("more.md", "not yet committed\n")
+	kept("notes.md", "updated\n")
+	if _, ok := l.served("tea-making"); ok || l.commits() != 2 {
+		t.Error("still served, or committed", l.commits())
+	}
+}
+
+func TestTheBoxIsTickedWhenTheEarlierChoiceIsUnknown(t *testing.T) {
+	l := newLibrary(t)
+	write(t, l.db, "skills/tea-making/SKILL.md", skillMD("tea-making", "", "Sensitive by default."))
+	publish(t, l.db) // the command stores no choice
+	write(t, l.db, "skills/tea-making/SKILL.md", skillMD("tea-making", normal, "Committed by hand."))
+	commitSkills(t, l.db)
+	if !l.only().Sensitive {
+		t.Error("the review of the hand commit starts clear")
+	}
+	l.mustPropose(proposal("tea-making", nil, "x.md", "x\n"))
+	for _, w := range l.skills().Waiting {
+		var r reviewView
+		l.do("GET", "/skill?id="+w.ID, "", &r)
+		if !r.Sensitive {
+			t.Error(w.Kind, "starts clear")
+		}
+	}
+}
+
+func TestAFailureToStoreSaysNothingOfTheServer(t *testing.T) {
+	l := newLibrary(t)
+	folder := filepath.Join(filepath.Dir(approvals(l.db)), "skill-proposals")
+	if err := os.WriteFile(folder, []byte("in the way"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, ok := l.propose(proposal("tea-making", nil))
+	if ok || strings.Contains(out, folder) || strings.Contains(out, "/") {
+		t.Error(ok, out)
 	}
 }

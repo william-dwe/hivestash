@@ -154,7 +154,7 @@ func (u *commitUsecaseImpl) Verify(ctx context.Context, path, version string, ve
 }
 
 // Skill refuses what could not have been proposed, and refuses with ErrChanged if the
-// committed version is not the one the owner saw. A commit is not an approval.
+// committed folder is not the one the owner saw. A commit is not an approval.
 func (u *commitUsecaseImpl) Skill(ctx context.Context, c entity.SkillChange) error {
 	if !vault.SkillName(c.Name) || c.Message == "" {
 		return fmt.Errorf("%w: a skill needs a name and a message", errorlist.ErrRefused)
@@ -174,16 +174,16 @@ func (u *commitUsecaseImpl) Skill(ctx context.Context, c entity.SkillChange) err
 		return err
 	}
 	if len(c.Files) > 0 {
-		version, err := u.notes.SkillVersion(ctx, c.Name)
+		folder, _, err := u.notes.SkillFolder(ctx, c.Name)
 		if err != nil {
 			return err
 		}
-		if version != c.Base {
+		if folder != c.Base {
 			return errorlist.ErrChanged
 		}
 	}
 	if err := u.notes.WriteSkill(ctx, c.Name, c.Files, c.Message); err != nil {
-		if !errors.Is(err, errorlist.ErrChanged) {
+		if !errors.Is(err, errorlist.ErrChanged) && !errors.Is(err, errorlist.ErrUncommitted) {
 			u.alerts.Alert("a skill was not committed")
 		}
 		return err

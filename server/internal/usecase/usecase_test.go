@@ -17,7 +17,9 @@ type notes struct {
 	err   error
 }
 
-func (n *notes) SkillVersion(context.Context, string) (string, error) { return "", nil }
+func (n *notes) SkillFolder(context.Context, string) (string, []entity.CommittedFile, error) {
+	return "", nil, nil
+}
 func (n *notes) WriteSkill(context.Context, string, []entity.SkillFile, string) error {
 	return nil
 }
