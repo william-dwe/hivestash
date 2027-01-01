@@ -21,6 +21,17 @@ type searchIndexRepositoryImpl struct{}
 // NewSearchIndexRepository searches with SQLite FTS5.
 func NewSearchIndexRepository() SearchIndexRepository { return searchIndexRepositoryImpl{} }
 
+// split parts a document into the settings at its top and its text.
+func split(doc string) (settings, text string) {
+	doc = strings.ReplaceAll(doc, "\r\n", "\n")
+	if rest, ok := strings.CutPrefix(doc, "---\n"); ok {
+		if settings, text, ok = strings.Cut(rest, "\n---\n"); ok {
+			return settings, text
+		}
+	}
+	return "", doc
+}
+
 func (searchIndexRepositoryImpl) Search(ctx context.Context, docs []entity.Document, query string) ([]entity.Hit, error) {
 	words := strings.Fields(query)
 	if len(words) == 0 {
@@ -33,11 +44,12 @@ func (searchIndexRepositoryImpl) Search(ctx context.Context, docs []entity.Docum
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	if _, err := db.ExecContext(ctx, "CREATE VIRTUAL TABLE d USING fts5(n UNINDEXED, title, body)"); err != nil {
+	if _, err := db.ExecContext(ctx, "CREATE VIRTUAL TABLE d USING fts5(n UNINDEXED, title, settings, body)"); err != nil {
 		return nil, err
 	}
 	for i, d := range docs {
-		if _, err := db.ExecContext(ctx, "INSERT INTO d VALUES(?, ?, ?)", i, d.Title, d.Text); err != nil {
+		settings, text := split(d.Text)
+		if _, err := db.ExecContext(ctx, "INSERT INTO d VALUES(?, ?, ?, ?)", i, d.Title, settings, text); err != nil {
 			return nil, err
 		}
 	}
@@ -45,7 +57,8 @@ func (searchIndexRepositoryImpl) Search(ctx context.Context, docs []entity.Docum
 	for i, w := range words {
 		words[i] = `"` + strings.ReplaceAll(w, `"`, `""`) + `"`
 	}
-	rows, err := db.QueryContext(ctx, "SELECT n, snippet(d, 2, '', '', ' ... ', 24) FROM d WHERE d MATCH ? ORDER BY rank LIMIT 20", strings.Join(words, " "))
+	// The preview comes from the text, also when only the title or the settings match.
+	rows, err := db.QueryContext(ctx, "SELECT n, snippet(d, 3, '', '', ' ... ', 24) FROM d WHERE d MATCH ? ORDER BY rank LIMIT 20", strings.Join(words, " "))
 	if err != nil {
 		return nil, err
 	}

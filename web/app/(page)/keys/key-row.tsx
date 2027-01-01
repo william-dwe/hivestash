@@ -4,11 +4,12 @@ import Icon from "@/app/component/ui/icons";
 import type { Agent } from "@/lib";
 import KeyValue from "./key-value";
 import { ChangePermission } from "./permission";
+import { SetupButton } from "./setup";
 
 const when = (at: string) => at.slice(0, 16).replace("T", " ");
 const permissions = ["save", "capture", "maintain"];
 
-export default function KeyRow({ a }: { a: Agent }) {
+export default function KeyRow({ a, url }: { a: Agent; url: string }) {
   const permission = permissions.find((p) => a.scopes.includes(p)) ?? "";
   const sensitive = a.scopes.includes("sensitive");
   const choice = permission !== "save" && sensitive ? `${permission}+sensitive` : permission;
@@ -30,12 +31,15 @@ export default function KeyRow({ a }: { a: Agent }) {
           {sensitive && <span className="badge warn">sensitive</span>}
         </>
       )}
-      <form action={revoke}>
-        <input type="hidden" name="client" value={a.client} />
-        <Confirm title={`Revoke ${a.name || a.client}?`} text="Whatever uses it loses access at once. This cannot be undone." action="Revoke">
-          <Icon name="trash" />Revoke
-        </Confirm>
-      </form>
+      <div className="row-buttons">
+        {a.token && <SetupButton name={a.name} value={a.token} url={url} />}
+        <form action={revoke}>
+          <input type="hidden" name="client" value={a.client} />
+          <Confirm title={`Revoke ${a.name || a.client}?`} text="Whatever uses it loses access at once. This cannot be undone." action="Revoke">
+            <Icon name="trash" />Revoke
+          </Confirm>
+        </form>
+      </div>
     </div>
   );
 }

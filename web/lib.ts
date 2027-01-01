@@ -6,20 +6,31 @@ const API = process.env.HIVESTASH_PANEL_URL ?? "http://serve:8797";
 export const COOKIE = "hivestash_session";
 
 export type Page = {
-  id: string; title: string; type: string; domain: string; path: string; verification: string;
+  id: string; title: string; aliases?: string[]; type: string; domain: string; path: string; verification: string;
   sensitive: boolean; inbox: boolean; snippet?: string; text?: string;
   source?: string; author?: string; date?: string; version?: string;
 };
 export type Agent = { client: string; name: string; since: string; scopes: string[]; key: boolean; used?: string; token?: string };
 
+// Next hides the message of an error from the browser but passes its digest on, which is how
+// app/error.tsx knows this one.
+export const UNREACHABLE = "unreachable";
+
+async function send(path: string, init: RequestInit) {
+  try {
+    return await fetch(API + path, { ...init, cache: "no-store" });
+  } catch (cause) {
+    throw Object.assign(new Error("cannot reach the panel API", { cause }), { digest: UNREACHABLE });
+  }
+}
+
 export async function api<T>(path: string, body?: unknown): Promise<T | null> {
   const session = (await cookies()).get(COOKIE)?.value;
   if (!session) redirect("/login");
-  const res = await fetch(API + path, {
+  const res = await send(path, {
     method: body === undefined ? "GET" : "POST",
     headers: { Authorization: `Bearer ${session}` },
     body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
   });
   if (res.status === 401) redirect("/login");
   if (res.status === 404) return null;
@@ -28,7 +39,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T | null> {
 }
 
 export async function signIn(entered: string): Promise<{ session?: string; status: number }> {
-  const res = await fetch(API + "/login", { method: "POST", body: JSON.stringify({ password: entered }), cache: "no-store" });
+  const res = await send("/login", { method: "POST", body: JSON.stringify({ password: entered }) });
   if (!res.ok) return { status: res.status };
   const { session } = await res.json();
   return { status: res.status, session };

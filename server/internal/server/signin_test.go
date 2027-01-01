@@ -163,6 +163,23 @@ func TestRegisteredClient(t *testing.T) {
 	}
 }
 
+// Maintain allows no more than capture yet, and the page where it is granted must say so.
+func TestConsentPageDescribesMaintain(t *testing.T) {
+	base, redirect := start(t, server.Config{}), "https://agent.example/cb"
+	res, err := http.Get(base + "/authorize?" + query(base, register(t, base, redirect), redirect).Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := string(b); !strings.Contains(out, "maintain: the same as capture for now") || strings.Contains(out, "everything") {
+		t.Error(out)
+	}
+}
+
 func TestManualClient(t *testing.T) {
 	base := start(t, server.Config{ClientID: "by-hand", ClientRedirect: "https://agent.example/cb"})
 	signIn(t, base, "by-hand", "https://agent.example/cb")

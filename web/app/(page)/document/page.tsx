@@ -26,7 +26,13 @@ export default async function Document({ searchParams }: { searchParams: Promise
   const page = await api<Page>(`/page?id=${encodeURIComponent(id)}`);
   if (!page) notFound();
   const all = await listDocuments("wiki", "");
-  const names = new Map(all.flatMap((p) => [p.title, p.path.split("/").pop()!.replace(/\.md$/, "")].map((n) => [n.toLowerCase(), p.id] as const)));
+  // What a link may call a page, as in the validator. Later entries win, so an id or title beats another page's alias.
+  const names = new Map([
+    ...all.flatMap((p) => (p.aliases ?? []).map((n) => [n.toLowerCase(), p.id] as const)),
+    ...all.map((p) => [p.path.split("/").pop()!.replace(/\.md$/, "").toLowerCase(), p.id] as const),
+    ...all.map((p) => [p.title.toLowerCase(), p.id] as const),
+    ...all.map((p) => [p.id.toLowerCase(), p.id] as const),
+  ]);
   const { fields, body } = split(page.text ?? "");
   const raw = page.path.startsWith("raw/") || page.inbox;
   const origin: [string, string][] = [["source", page.source ?? ""], ["author", page.author ?? ""], ["date", page.date ?? ""]];

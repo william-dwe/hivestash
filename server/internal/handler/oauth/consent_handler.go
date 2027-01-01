@@ -59,7 +59,7 @@ button{width:100%;height:36px;margin-top:.5rem;border:0;border-radius:99px;backg
 <form method="post" action="{{.Action}}">
 <p><label><input type="radio" name="grant" value="save"> save: add notes only</label>
 <label><input type="radio" name="grant" value="capture" checked> capture: add and read</label>
-<label><input type="radio" name="grant" value="maintain"> maintain: everything</label></p>
+<label><input type="radio" name="grant" value="maintain"> maintain: the same as capture for now</label></p>
 {{if .Private}}<p><label><input type="checkbox" name="sensitive" value="yes"> Also show <b>sensitive</b> notes. The agent's model provider will receive them.</label></p>{{end}}
 <p><label>Owner password<input type="password" name="password" required autocomplete="current-password"></label></p>
 <button>Approve</button>
