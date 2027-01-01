@@ -6,8 +6,7 @@ import (
 	"time"
 )
 
-// SessionLife is how long a dashboard sign-in lasts.
-const SessionLife = 12 * time.Hour
+const sessionLife = 12 * time.Hour // how long a dashboard sign-in lasts
 
 // SessionUsecase holds the owner's dashboard sessions. The panel makes them, and the
 // private address accepts them on its consent page.
@@ -23,6 +22,9 @@ type sessionUsecaseImpl struct {
 	mu       sync.Mutex
 	sessions map[string]time.Time // expiry
 }
+
+// NewDashboardSessions returns the store the server runs with.
+func NewDashboardSessions() SessionUsecase { return NewSessionUsecase(sessionLife) }
 
 // NewSessionUsecase returns an empty store. Sessions live in memory, so a restart signs
 // the owner out.

@@ -153,7 +153,6 @@ func TestDashboardSessionApproves(t *testing.T) {
 
 func TestDashboardSessionRefused(t *testing.T) {
 	d := startDashboard(t, time.Hour, server.Config{})
-	session := d.login(t)
 	loggedOut := d.login(t)
 	d.call("/logout", loggedOut, "")
 
@@ -162,7 +161,7 @@ func TestDashboardSessionRefused(t *testing.T) {
 		d       dashboard
 		session string
 	}{
-		"signed out": {d, ""}, "forged": {d, "A" + session[1:]}, "logged out": {d, loggedOut},
+		"signed out": {d, ""}, "forged": {d, strings.Repeat("0", 26)}, "logged out": {d, loggedOut},
 		"expired": {expired, expired.login(t)},
 	} {
 		// More than the lockout allows: a request with no password is not a guess.
