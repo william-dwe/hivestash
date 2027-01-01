@@ -14,10 +14,10 @@ import (
 
 type skillBlob struct{ path, object string }
 
-// ApprovedSkills reads skills/ from the last commit, never from the folder: a file that is not
-// committed is not approved. Nothing in a commit can lead out of it, as no link is followed.
+// CommittedSkills reads skills/ from the last commit, never from the folder: a file that is not
+// committed cannot be approved. Nothing in a commit can lead out of it, as no link is followed.
 // A skill with anything wrong is left out and logged for the owner.
-func (r hivestashDBReaderImpl) ApprovedSkills(ctx context.Context) ([]entity.Skill, error) {
+func (r hivestashDBReaderImpl) CommittedSkills(ctx context.Context) ([]entity.Skill, error) {
 	git := hivestashDBWriterImpl{dir: r.dir}.run // it only reads here
 	// The database must be the top of its repository, or another one's commits would be read.
 	if prefix, err := git(ctx, "", "", "rev-parse", "--show-prefix"); err != nil || strings.TrimSpace(prefix) != "" {

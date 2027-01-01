@@ -75,7 +75,7 @@ func readOnly(t *testing.T, base, db string, tok map[string]any, sensitive bool)
 
 func TestReadOnlySignIn(t *testing.T) {
 	db, socket := knowledgeBase(t)
-	config := server.Config{Database: filepath.Join(t.TempDir(), "signin.db"), Tools: server.Tools(db, socket, "")}
+	config := server.Config{Database: filepath.Join(t.TempDir(), "signin.db"), Tools: server.Tools(db, socket, "", "")}
 	srv := httptest.NewUnstartedServer(nil)
 	config.BaseURL, config.Password = "http://"+srv.Listener.Addr().String(), password
 	current, err := server.NewRouter(config)
@@ -168,7 +168,7 @@ func TestReadOnlySignIn(t *testing.T) {
 func TestReadOnlyKeys(t *testing.T) {
 	db, socket := knowledgeBase(t)
 	state := filepath.Join(t.TempDir(), "private.db")
-	base := start(t, server.Config{Database: state, Tools: server.Tools(db, socket, "")})
+	base := start(t, server.Config{Database: state, Tools: server.Tools(db, socket, "", "")})
 	panel, err := server.NewAdminPanelRouter(server.AdminPanelConfig{Dir: db, Database: state, Password: password})
 	if err != nil {
 		t.Fatal(err)
@@ -248,7 +248,7 @@ func TestReadOnlyKeys(t *testing.T) {
 func TestPublicReadOnlyNeverShowsSensitive(t *testing.T) {
 	db, socket := knowledgeBase(t)
 	const address = "https://hivestash.example.com" // as behind a proxy that ends TLS
-	h, err := server.NewRouter(server.Config{BaseURL: address, Public: true, Password: password, Tools: server.Tools(db, socket, "")})
+	h, err := server.NewRouter(server.Config{BaseURL: address, Public: true, Password: password, Tools: server.Tools(db, socket, "", "")})
 	if err != nil {
 		t.Fatal(err)
 	}

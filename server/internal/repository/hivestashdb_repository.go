@@ -23,8 +23,8 @@ type HivestashDBReader interface {
 	Docs() ([]entity.Document, error)
 	Raw() ([]entity.Document, error)
 	Skills() ([]entity.Document, error) // each SKILL.md as it is in the folder, for the owner
-	// ApprovedSkills returns the skills as committed, for agents.
-	ApprovedSkills(ctx context.Context) ([]entity.Skill, error)
+	// CommittedSkills returns the skills as committed. Agents get only the approved ones.
+	CommittedSkills(ctx context.Context) ([]entity.Skill, error)
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
 	MaxBytes() (int64, error)  // the most one note may hold
 }

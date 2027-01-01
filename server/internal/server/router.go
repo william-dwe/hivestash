@@ -49,13 +49,18 @@ type Config struct {
 	MetadataClient *retryablehttp.Client
 }
 
+// approvedSkills is the owner's list, in the state folder of serve.
+const approvedSkills = "approved-skills.json"
+
 // Tools wires the knowledge base tools for the hivestash-db in dir, saving notes
 // through the committer on socket. Failures to save go to alertURL, if set.
-func Tools(dir, socket, alertURL string) func(*mcp.Server) {
+func Tools(dir, socket, alertURL, approvals string) func(*mcp.Server) {
 	documents := mcptool.NewDocumentHandler(usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{
 		HivestashDBReader:     repository.NewHivestashDBReader(dir),
 		SearchIndexRepository: repository.NewSearchIndexRepository(),
 		Rules:                 templates.Agents,
+		EarlierRules:          templates.EarlierAgents,
+		SkillApprovals:        repository.NewSkillApprovalRepository(approvals),
 	}))
 	submissions := mcptool.NewSubmissionHandler(usecase.NewCaptureUsecase(client.NewCommitterClient(socket),
 		client.NewAlertClient(alertURL)))

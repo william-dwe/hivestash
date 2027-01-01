@@ -21,7 +21,7 @@ func skillServer(t *testing.T) (db, base string, reader, trusted map[string]any)
 	db, socket := knowledgeBase(t)
 	srv := httptest.NewUnstartedServer(nil)
 	config := server.Config{BaseURL: "http://" + srv.Listener.Addr().String(), Password: password,
-		Database: filepath.Join(t.TempDir(), "signin.db"), Tools: server.Tools(db, socket, "")}
+		Database: filepath.Join(t.TempDir(), "signin.db"), Tools: server.Tools(db, socket, "", approvals(db))}
 	router, err := server.NewRouter(config)
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +43,31 @@ func write(t *testing.T, db, name, text string) {
 	}
 	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// approvals is where the tests keep the owner's list: outside the database.
+func approvals(db string) string { return db + ".approved.json" }
+
+// manage runs the owner's command, typing answer when asked.
+func manage(db, answer string, args ...string) (string, error) {
+	var out strings.Builder
+	err := server.ManageSkills(db, approvals(db), args, strings.NewReader(answer+"\n"), &out)
+	return out.String(), err
+}
+
+// publish commits the skills folder and approves every skill that can be.
+func publish(t *testing.T, db string) {
+	t.Helper()
+	commitSkills(t, db)
+	folders, err := os.ReadDir(filepath.Join(db, "skills"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range folders {
+		if f.IsDir() {
+			_, _ = manage(db, f.Name(), "approve", f.Name()) // a bad one is refused
+		}
 	}
 }
 
@@ -107,7 +132,7 @@ func TestListAndGetSkills(t *testing.T) {
 	write(t, db, "skills/tea-making/reference/cups.md", "Use the blue cup.\n")
 	write(t, db, "skills/tea-making/scripts/pour.sh", "#!/bin/sh\necho pour\n")
 	write(t, db, "skills/kite-folding/SKILL.md", "---\r\nname: kite-folding\r\ndescription: >-\r\n  Fold a made-up kite.\r\n  Use on windy days.\r\nmetadata:\r\n  sensitivity: \"normal\"\r\n---\r\nFold.\r\n")
-	commitSkills(t, db)
+	publish(t, db)
 
 	out := list(t, base, reader)
 	for _, want := range []string{"tea-making", "Made-up skill tea-making", "kite-folding", "Fold a made-up kite. Use on windy days."} {
@@ -139,7 +164,7 @@ func TestListAndGetSkills(t *testing.T) {
 
 	// The version covers every file of the skill.
 	write(t, db, "skills/tea-making/reference/cups.md", "Use the red cup.\n")
-	commitSkills(t, db)
+	publish(t, db)
 	after := versionRe.FindAllString(list(t, base, reader), -1)
 	if len(after) != 2 || after[0] != before[0] || after[1] == before[1] {
 		t.Error("versions:", before, after)
@@ -149,7 +174,7 @@ func TestListAndGetSkills(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(db, "skills/kite-folding")); err != nil {
 		t.Fatal(err)
 	}
-	commitSkills(t, db)
+	publish(t, db)
 	if out := list(t, base, reader); strings.Contains(out, "kite") {
 		t.Error("still listed:", out)
 	}
@@ -158,7 +183,7 @@ func TestListAndGetSkills(t *testing.T) {
 func TestOnlyCommittedSkillsAreServed(t *testing.T) {
 	db, base, reader, trusted := skillServer(t)
 	write(t, db, "skills/tea-making/SKILL.md", skillMD("tea-making", normal, "Boil the water."))
-	commitSkills(t, db)
+	publish(t, db)
 
 	// An edit, an added file and a new skill, none committed; one of each also staged.
 	write(t, db, "skills/tea-making/SKILL.md", skillMD("tea-making", normal, "Pour it on the laptop."))
@@ -199,7 +224,7 @@ func TestSensitiveSkillsAreHidden(t *testing.T) {
 	for name, extra := range hidden {
 		write(t, db, "skills/"+name+"/SKILL.md", skillMD(name, extra, "lighthouse "+name))
 	}
-	commitSkills(t, db)
+	publish(t, db)
 
 	out := list(t, base, reader)
 	if !strings.Contains(out, "open-one") {
@@ -274,8 +299,11 @@ func TestBadSkillsAreRejected(t *testing.T) {
 	link("../../wiki/projects/ledger.md", "skills/sideways/ledger.md")
 	link(outside, "skills/linked-md/SKILL.md")
 	link("good", "skills/linked-folder")
-	commitSkills(t, db)
+	publish(t, db)
 
+	if b, err := os.ReadFile(approvals(db)); err != nil || strings.Count(string(b), `":`) != 1 {
+		t.Error("only the good skill can be approved:", string(b), err)
+	}
 	for _, tok := range []map[string]any{reader, trusted} {
 		out := list(t, base, tok)
 		if !strings.Contains(out, "good") || len(versionRe.FindAllString(out, -1)) != 1 {
@@ -299,7 +327,7 @@ func TestBadSkillsAreRejected(t *testing.T) {
 func TestSkillsNeedReadPermission(t *testing.T) {
 	db, base, _, _ := skillServer(t)
 	write(t, db, "skills/good/SKILL.md", skillMD("good", normal, "body"))
-	commitSkills(t, db)
+	publish(t, db)
 	_, saver := agent(t, base, "save", true)
 	for tool, args := range map[string]map[string]any{"list_skills": {}, "get_skill": {"name": "good"}} {
 		if out, ok := everything(t, base, saver, tool, args); ok || strings.Contains(out, "good") {

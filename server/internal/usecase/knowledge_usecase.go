@@ -33,6 +33,8 @@ type knowledgeUsecaseImpl struct {
 	knowledge repository.HivestashDBReader
 	search    repository.SearchIndexRepository
 	rules     string
+	earlier   []string
+	approvals repository.SkillApprovalRepository
 }
 
 // KnowledgeUsecaseConfig wires a KnowledgeUsecase.
@@ -40,11 +42,15 @@ type KnowledgeUsecaseConfig struct {
 	HivestashDBReader     repository.HivestashDBReader
 	SearchIndexRepository repository.SearchIndexRepository
 	Rules                 string // the generic rules every hivestash-db starts with
+	// EarlierRules are the hashes of the rules earlier versions started a database with.
+	EarlierRules []string
+	// SkillApprovals is the owner's list. Nil serves no skill.
+	SkillApprovals repository.SkillApprovalRepository
 }
 
 // NewKnowledgeUsecase returns the usecase.
 func NewKnowledgeUsecase(c KnowledgeUsecaseConfig) KnowledgeUsecase {
-	return &knowledgeUsecaseImpl{c.HivestashDBReader, c.SearchIndexRepository, c.Rules}
+	return &knowledgeUsecaseImpl{c.HivestashDBReader, c.SearchIndexRepository, c.Rules, c.EarlierRules, c.SkillApprovals}
 }
 
 // visible returns the docs this agent may know about, with links to hidden ones removed.
@@ -126,7 +132,9 @@ func (u *knowledgeUsecaseImpl) Rules(agent entity.Agent) (string, error) {
 	if err != nil {
 		return "", errorlist.ErrKnowledgeBase
 	}
-	if own == "" || own == u.rules {
+	// An untouched copy of earlier rules adds nothing.
+	sum := sha256.Sum256([]byte(strings.ReplaceAll(own, "\r\n", "\n")))
+	if own == "" || own == u.rules || slices.Contains(u.earlier, hex.EncodeToString(sum[:])) {
 		return u.rules, nil
 	}
 	return u.rules + "\n# The owner's additions and overrides\n\n" + own, nil

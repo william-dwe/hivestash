@@ -32,7 +32,7 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 	defer writer.Close()
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.NewRouter(server.Config{BaseURL: "http://" + srv.Listener.Addr().String(), Password: password,
-		Tools:     server.Tools(db, socket, ""),
+		Tools:     server.Tools(db, socket, "", ""),
 		NoteLimit: repository.NewHivestashDBReader(db).MaxBytes,
 	})
 	if err != nil {

@@ -16,6 +16,12 @@ import (
 //go:embed AGENTS.md
 var Agents string
 
+// EarlierAgents holds the SHA-256, with LF line ends, of each AGENTS.md released before this
+// one. Add the old one's here whenever AGENTS.md changes.
+var EarlierAgents = []string{
+	"af8b0d9da4dcb71fb75699b8076170389abf0195c51800f7cc134f05aa01f14b",
+}
+
 var domainRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // Init creates the hivestash-db layout in dir. It never overwrites a file.

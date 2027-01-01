@@ -14,14 +14,21 @@ func (u *knowledgeUsecaseImpl) Skills(ctx context.Context, agent entity.Agent) (
 	if !agent.CanRead() {
 		return nil, errorlist.ErrCannotRead
 	}
-	skills, err := u.knowledge.ApprovedSkills(ctx)
+	skills, err := u.knowledge.CommittedSkills(ctx)
 	if err != nil {
 		log.Print(err)
 		return nil, errorlist.ErrKnowledgeBase
 	}
-	if !agent.CanSeeSensitive() {
-		skills = slices.DeleteFunc(skills, func(s entity.Skill) bool { return s.Sensitive })
+	// Being committed is not enough: agents that may commit exist. The owner's list decides.
+	approved := map[string]string{}
+	if u.approvals != nil {
+		if approved, err = u.approvals.Approved(); err != nil {
+			log.Print(err) // and the list is empty
+		}
 	}
+	skills = slices.DeleteFunc(skills, func(s entity.Skill) bool {
+		return approved[s.Name] != s.Version || s.Sensitive && !agent.CanSeeSensitive()
+	})
 	return skills, nil
 }
 
