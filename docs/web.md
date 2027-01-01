@@ -4,6 +4,11 @@
 included, list signed-in agents and revoke them. It cannot write notes. It is for the private
 address only.
 
+Each Knowledge Base page (Raw, Wiki, Skills) searches its own documents, and a full document ID
+finds that document. The same search serves agents, who find by ID only what they may already read.
+The Wiki's filters are in its column headers (one Filter button on a phone) and stay in the address.
+Their logic is tested with `npm test` in `web/` (Node's own test runner).
+
 It talks to `serve` over the Compose network (`HIVESTASH_PANEL_ADDR`, never published). The
 owner password signs in; a session lasts 12 hours, and five wrong passwords block sign-in for
 15 minutes.
