@@ -8,7 +8,7 @@ const choices = {
   save: "save: add notes only",
   capture: "capture: add and read",
   "capture+sensitive": "capture + sensitive notes",
-  maintain: "maintain: everything",
+  maintain: "maintain: capture for now",
   "maintain+sensitive": "maintain + sensitive notes",
 };
 
