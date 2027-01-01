@@ -8,6 +8,16 @@ It talks to `serve` over the Compose network (`HIVESTASH_PANEL_ADDR`, never publ
 owner password signs in; a session lasts 12 hours, and five wrong passwords block sign-in for
 15 minutes.
 
+When you are signed in, the consent page on `/authorize` asks for no password: one click on
+Approve connects the agent, so read the client's name and "Returns to" first. This holds only
+on the private address, with the web app and `/authorize` on one hostname, for an unexpired
+session, and for a request the browser marks `Sec-Fetch-Site: same-origin`. Anything else gets
+the password form, and a public address always asks. A proxy must pass that header through.
+Sign out, or restart `serve`, to end it.
+
+Arriving from another site, such as claude.ai, the page reloads itself once, because the
+browser holds back the `SameSite=Strict` cookie on that first load.
+
 Route one hostname like this: `/mcp`, `/authorize`, `/token`, `/revoke`, `/register` and
 `/.well-known/*` to port 8795, everything else to port 3300.
 

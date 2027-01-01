@@ -29,6 +29,10 @@ type Config struct {
 	Database     string // SQLite file for sign-in records; empty keeps them in memory
 	Public       bool   // reachable from the internet: no sensitive notes, rate limited
 
+	// Dashboard holds the panel's sessions, which approve a client without the password.
+	// Nil, or a public address, always asks for the password.
+	Dashboard usecase.SessionUsecase
+
 	// An optional client ID created by hand.
 	ClientID, ClientRedirect string
 
@@ -93,7 +97,7 @@ func NewRouter(c Config) (http.Handler, error) {
 	metadata := oauth.NewMetadataHandler(c.BaseURL)
 	agents := oauth.NewAgentHandler(access)
 	consent := oauth.NewConsentHandler(oauth.ConsentHandlerConfig{BaseURL: c.BaseURL, Public: c.Public, Provider: provider,
-		OwnerUsecase: owner, AccessUsecase: access, ClientNames: sessions})
+		OwnerUsecase: owner, AccessUsecase: access, ClientNames: sessions, Dashboard: c.Dashboard})
 	tokens := oauth.NewTokenHandler(oauth.TokenHandlerConfig{BaseURL: c.BaseURL, Provider: provider,
 		AccessUsecase: access, ClientNames: sessions})
 
@@ -140,8 +144,9 @@ func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
 type AdminPanelConfig struct {
 	Dir, Database          string // the hivestash-db and the private address's sign-in records
 	Password, PasswordHash string
-	URL                    string // the private address agents connect to
-	Socket                 string // the committer's socket
+	URL                    string                 // the private address agents connect to
+	Socket                 string                 // the committer's socket
+	Sessions               usecase.SessionUsecase // shared with the private address; nil keeps them to the panel
 }
 
 // NewAdminPanelRouter builds the panel API.
@@ -156,6 +161,7 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 		SearchIndexRepository: repository.NewSearchIndexRepository(),
 		AgentRepository:       repository.NewAgentRepository(c.Database),
 		CommitterClient:       client.NewCommitterClient(c.Socket),
+		Sessions:              c.Sessions,
 	})
 	sessions := adminpanel.NewSessionHandler(panel)
 	documents := adminpanel.NewDocumentHandler(panel)
