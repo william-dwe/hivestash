@@ -20,6 +20,7 @@ import (
 type CommitterClient interface {
 	Save(ctx context.Context, sub entity.Submission) (string, error)
 	Verify(ctx context.Context, path, version string, verified bool) error
+	Skill(ctx context.Context, c entity.SkillChange) error
 }
 
 type committerClientImpl struct{ socket string }
@@ -35,6 +36,11 @@ func (r committerClientImpl) Save(ctx context.Context, sub entity.Submission) (s
 
 func (r committerClientImpl) Verify(ctx context.Context, path, version string, verified bool) error {
 	_, err := r.post(ctx, "/verify", entity.Verdict{Path: path, Version: version, Verified: verified})
+	return err
+}
+
+func (r committerClientImpl) Skill(ctx context.Context, c entity.SkillChange) error {
+	_, err := r.post(ctx, "/skill", c)
 	return err
 }
 

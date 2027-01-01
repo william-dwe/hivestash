@@ -217,6 +217,7 @@ Whoever sets up Hivestash chooses how it can be reached. Access mode is separate
 | `list_inbox` | List unprocessed items | maintain |
 | `propose_change` | Submit edits for lane checking | maintain |
 | `list_skills`, `get_skill` | Find and fetch approved skills (phase 6) | read |
+| `propose_skill` | Propose a skill for me to approve (phase 6) | read and write |
 
 Scopes:
 
@@ -268,7 +269,9 @@ Weekly, run a broader check for contradictions, stale facts, duplicates, orphans
 
 A skill is a folder with a `SKILL.md` and optional scripts that tells an agent how to do a task. Skills direct what agents do, so they have stricter rules than knowledge. Build this as phase 6, after publishing.
 
-`list_skills` and `get_skill` were pulled forward; [phase-6.md](phase-6.md) says what is and is not built.
+`list_skills`, `get_skill`, proposing and dashboard approval were pulled forward; [phase-6.md](phase-6.md) says what is and is not built.
+
+For this version, by my decision, approving a skill uses the dashboard sign-in instead of a passkey. The risk: anyone in that session could approve a skill.
 
 - Deliver first with a command that copies approved, version-pinned skills into each agent’s local skill folder, such as `~/.claude/skills` and `~/.agents/skills`.
 - The command checks each skill’s hash, replaces local edits and removes withdrawn skills.

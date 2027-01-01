@@ -17,6 +17,10 @@ type notes struct {
 	err   error
 }
 
+func (n *notes) SkillVersion(context.Context, string) (string, error) { return "", nil }
+func (n *notes) WriteSkill(context.Context, string, []entity.SkillFile, string) error {
+	return nil
+}
 func (n *notes) MaxBytes() (int64, error)                                      { return 100, nil }
 func (n *notes) Close() error                                                  { return nil }
 func (n *notes) Recover(context.Context) error                                 { return nil }
@@ -71,6 +75,7 @@ type committer struct {
 
 func (*committer) Verify(context.Context, string, string, bool) error { return nil }
 
+func (c *committer) Skill(context.Context, entity.SkillChange) error { return c.err }
 func (c *committer) Save(_ context.Context, sub entity.Submission) (string, error) {
 	c.got = sub
 	return "id", c.err

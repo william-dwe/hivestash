@@ -10,6 +10,13 @@ export type Page = {
   sensitive: boolean; inbox: boolean; snippet?: string; text?: string;
   source?: string; author?: string; date?: string; version?: string;
 };
+export type WaitingSkill = { id: string; name: string; description: string; kind: "new" | "update" | "unapproved"; from?: string; proposed?: string };
+export type SkillList = { waiting: WaitingSkill[]; skills: { name: string; description: string; date?: string; sensitive: boolean }[] };
+export type SkillReview = WaitingSkill & {
+  source?: string; works?: string; needs?: string; replaces?: string; note?: string; script: boolean; sensitive: boolean;
+  changed: number; token: string;
+  files: { path: string; status: "same" | "new" | "changed" | "deleted"; lines: { op: " " | "+" | "-"; text: string; noeol?: boolean }[] }[];
+};
 export type Agent = { client: string; name: string; since: string; scopes: string[]; key: boolean; used?: string; token?: string };
 
 // Next hides the message of an error from the browser but passes its digest on, which is how
@@ -46,6 +53,6 @@ export async function signIn(entered: string): Promise<{ session?: string; statu
 }
 
 // One kind of document, listed or searched.
-export async function listDocuments(kind: "raw" | "wiki" | "skill", q: string) {
+export async function listDocuments(kind: "raw" | "wiki", q: string) {
   return (await api<Page[]>(`/pages?${new URLSearchParams({ kind, q })}`)) ?? [];
 }

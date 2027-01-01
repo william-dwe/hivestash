@@ -20,6 +20,7 @@ var Agents string
 // one. Add the old one's here whenever AGENTS.md changes.
 var EarlierAgents = []string{
 	"af8b0d9da4dcb71fb75699b8076170389abf0195c51800f7cc134f05aa01f14b",
+	"0b33863323ba22581cc3657f4d107b9eb66dfd66e0466b63c44bab650c6c165d",
 }
 
 var domainRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)

@@ -18,7 +18,7 @@ import (
 // The most a skill may hold.
 const (
 	MaxSkillFiles = 100
-	MaxSkillBytes = 512 << 10 // all its files together
+	MaxSkillBytes = entity.MaxSkillBytes // all its files together
 )
 
 const skillFile = "SKILL.md"

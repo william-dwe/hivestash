@@ -8,15 +8,17 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/william-dwe/hivestash/server/internal/entity"
 )
 
-// SkillApprovalRepository is the owner's list of approved skills, name to version. It is kept
+// SkillApprovalRepository is the owner's list of approved skills, by name. It is kept
 // outside the hivestash-db, so that committing there approves nothing.
 type SkillApprovalRepository interface {
 	// Approved returns the list: empty, with the reason, if it is damaged or cannot be read.
-	Approved() (map[string]string, error)
-	// Set approves this version of a skill; an empty version withdraws it.
-	Set(name, version string) error
+	Approved() (map[string]entity.SkillApproval, error)
+	// Set approves one version of a skill; an empty version withdraws it.
+	Set(name string, approval entity.SkillApproval) error
 }
 
 type skillApprovalRepositoryImpl struct{ path string }
@@ -26,71 +28,86 @@ func NewSkillApprovalRepository(path string) SkillApprovalRepository {
 	return skillApprovalRepositoryImpl{path}
 }
 
-func (r skillApprovalRepositoryImpl) Approved() (map[string]string, error) {
+func (r skillApprovalRepositoryImpl) Approved() (map[string]entity.SkillApproval, error) {
+	none := map[string]entity.SkillApproval{}
 	if r.path == "" {
-		return map[string]string{}, nil
+		return none, nil
 	}
 	b, err := os.ReadFile(r.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]string{}, nil
+		return none, nil
 	}
-	var list map[string]string
+	var list map[string]entity.SkillApproval
 	if err == nil {
 		err = json.Unmarshal(b, &list)
 	}
 	if err != nil || list == nil { // a half-read list is not used
-		return map[string]string{}, fmt.Errorf("the list of approved skills %s is damaged: %w", r.path, errors.Join(err, errors.New("nothing in it counts")))
+		return none, fmt.Errorf("the list of approved skills %s is damaged: %w", r.path, errors.Join(err, errors.New("nothing in it counts")))
 	}
 	return list, nil
 }
 
 // Set replaces the file in one step, and takes a lock so that no change is lost when the
 // command and the server write at once. A damaged list is not written over.
-func (r skillApprovalRepositoryImpl) Set(name, version string) (err error) {
+func (r skillApprovalRepositoryImpl) Set(name string, approval entity.SkillApproval) error {
 	if r.path == "" {
 		return errors.New("no place for the list of approved skills is set")
 	}
-	lock, err := os.OpenFile(r.path+".lock", os.O_RDONLY|os.O_CREATE, 0o600)
+	unlock, err := lockFile(r.path + ".lock")
 	if err != nil {
-		return err
+		return fmt.Errorf("the list of approved skills: %w", err)
 	}
-	defer lock.Close()
-	for until := time.Now().Add(lockWait); ; time.Sleep(20 * time.Millisecond) {
-		ok, err := tryLock(lock)
-		if err != nil {
-			return err
-		}
-		if ok {
-			break
-		}
-		if time.Now().After(until) {
-			return errors.New("the list of approved skills is being written; try again")
-		}
-	}
+	defer unlock()
 	list, err := r.Approved()
 	if err != nil {
 		return err
 	}
-	if version == "" {
+	if approval.Version == "" {
 		if _, ok := list[name]; !ok {
 			return fmt.Errorf("%q is not in the list of approved skills", name)
 		}
 		delete(list, name)
 	} else {
-		list[name] = version
+		list[name] = approval
 	}
 	b, err := json.MarshalIndent(list, "", "  ")
 	if err != nil {
 		return err
 	}
-	next := r.path + ".new"
-	if err := writeSynced(next, append(b, '\n'), 0o600); err != nil {
+	return replaceFile(r.path, append(b, '\n'))
+}
+
+// lockFile takes the lock at path, waiting a little for whoever holds it.
+func lockFile(path string) (unlock func(), err error) {
+	lock, err := os.OpenFile(path, os.O_RDONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for until := time.Now().Add(lockWait); ; time.Sleep(20 * time.Millisecond) {
+		ok, err := tryLock(lock)
+		if err == nil && !ok && time.Now().After(until) {
+			err = errors.New("it is being written; try again")
+		}
+		if err != nil {
+			lock.Close()
+			return nil, err
+		}
+		if ok {
+			return func() { lock.Close() }, nil
+		}
+	}
+}
+
+// replaceFile replaces the file at path in one step, and waits for the disk.
+func replaceFile(path string, data []byte) error {
+	next := path + ".new"
+	if err := writeSynced(next, data, 0o600); err != nil {
 		return err
 	}
-	if err := os.Rename(next, r.path); err != nil {
+	if err := os.Rename(next, path); err != nil {
 		return err
 	}
-	dir, err := os.Open(filepath.Dir(r.path))
+	dir, err := os.Open(filepath.Dir(path))
 	if err != nil {
 		return err
 	}

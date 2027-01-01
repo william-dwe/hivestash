@@ -22,7 +22,6 @@ import (
 type HivestashDBReader interface {
 	Docs() ([]entity.Document, error)
 	Raw() ([]entity.Document, error)
-	Skills() ([]entity.Document, error) // each SKILL.md as it is in the folder, for the owner
 	// CommittedSkills returns the skills as committed. Agents get only the approved ones.
 	CommittedSkills(ctx context.Context) ([]entity.Skill, error)
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
@@ -37,8 +36,6 @@ func NewHivestashDBReader(dir string) HivestashDBReader { return hivestashDBRead
 func (r hivestashDBReaderImpl) Docs() ([]entity.Document, error) { return vault.Docs(r.dir) }
 
 func (r hivestashDBReaderImpl) Raw() ([]entity.Document, error) { return vault.Raw(r.dir) }
-
-func (r hivestashDBReaderImpl) Skills() ([]entity.Document, error) { return vault.Skills(r.dir) }
 
 func (r hivestashDBReaderImpl) MaxBytes() (int64, error) { return maxBytes(r.dir) }
 
@@ -75,6 +72,11 @@ type HivestashDBWriter interface {
 	// Rewrite commits new text for a page that Docs listed, or returns ErrChanged if the page no
 	// longer has the version given. The page changes once committed.
 	Rewrite(ctx context.Context, path, version, text, message string) error
+	// SkillVersion returns the version of a skill as committed, or "" if there is no usable one.
+	SkillVersion(ctx context.Context, name string) (string, error)
+	// WriteSkill makes skills/<name>/ hold exactly these files, in one commit. No files
+	// deletes the skill.
+	WriteSkill(ctx context.Context, name string, files []entity.SkillFile, message string) error
 	Push(ctx context.Context) error
 	// Close lets another writer open the database.
 	Close() error
@@ -200,7 +202,7 @@ func (r hivestashDBWriterImpl) restore(ctx context.Context, head, meta, note str
 		if err != nil {
 			return err
 		}
-		missing = append(missing, newFile{name, "", text})
+		missing = append(missing, newFile{path: name, text: text})
 		if name == note {
 			if moved, _ := filepath.Glob(filepath.Join(r.dir, "raw", vault.Version(text)+"*")); len(moved) > 0 {
 				return nil
@@ -259,7 +261,7 @@ func (r hivestashDBWriterImpl) Add(ctx context.Context, id, date string, sub ent
 func (r hivestashDBWriterImpl) Docs() ([]entity.Document, error) { return vault.Docs(r.dir) }
 
 func (r hivestashDBWriterImpl) Rewrite(ctx context.Context, path, version, text, message string) error {
-	return r.commit(ctx, message, newFile{path, version, text})
+	return r.commit(ctx, message, newFile{path: path, base: version, text: text})
 }
 
 func (r hivestashDBWriterImpl) Push(ctx context.Context) error {

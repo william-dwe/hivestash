@@ -50,7 +50,8 @@ func wire() wiring {
 		dashboard = usecase.NewDashboardSessions()
 		w.panel = &AdminPanelConfig{Dir: db, Database: filepath.Join(state, "private.db"),
 			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"), PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
-			URL: os.Getenv("HIVESTASH_PRIVATE_URL"), Socket: socket, Sessions: dashboard}
+			URL: os.Getenv("HIVESTASH_PRIVATE_URL"), Socket: socket, Sessions: dashboard,
+			Approvals: filepath.Join(state, approvedSkills)}
 	}
 	for _, mode := range []string{"PRIVATE", "PUBLIC"} {
 		url := os.Getenv("HIVESTASH_" + mode + "_URL")

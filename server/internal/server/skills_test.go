@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -301,7 +302,8 @@ func TestBadSkillsAreRejected(t *testing.T) {
 	link("good", "skills/linked-folder")
 	publish(t, db)
 
-	if b, err := os.ReadFile(approvals(db)); err != nil || strings.Count(string(b), `":`) != 1 {
+	var approved map[string]any
+	if b, err := os.ReadFile(approvals(db)); err != nil || json.Unmarshal(b, &approved) != nil || len(approved) != 1 {
 		t.Error("only the good skill can be approved:", string(b), err)
 	}
 	for _, tok := range []map[string]any{reader, trusted} {

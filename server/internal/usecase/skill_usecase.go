@@ -20,16 +20,31 @@ func (u *knowledgeUsecaseImpl) Skills(ctx context.Context, agent entity.Agent) (
 		return nil, errorlist.ErrKnowledgeBase
 	}
 	// Being committed is not enough: agents that may commit exist. The owner's list decides.
-	approved := map[string]string{}
+	approved := map[string]entity.SkillApproval{}
 	if u.approvals != nil {
 		if approved, err = u.approvals.Approved(); err != nil {
 			log.Print(err) // and the list is empty
 		}
 	}
-	skills = slices.DeleteFunc(skills, func(s entity.Skill) bool {
-		return approved[s.Name] != s.Version || s.Sensitive && !agent.CanSeeSensitive()
-	})
-	return skills, nil
+	skills = approvedOnly(skills, approved)
+	return slices.DeleteFunc(skills, func(s entity.Skill) bool { return s.Sensitive && !agent.CanSeeSensitive() }), nil
+}
+
+// approvedOnly keeps the committed skills whose exact version the owner approved, each with
+// the sensitivity the owner chose.
+func approvedOnly(committed []entity.Skill, approved map[string]entity.SkillApproval) []entity.Skill {
+	var out []entity.Skill
+	for _, s := range committed {
+		a, ok := approved[s.Name]
+		if !ok || a.Version != s.Version {
+			continue
+		}
+		if a.Sensitive != nil {
+			s.Sensitive = *a.Sensitive
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // Skill returns one of them by name. A hidden one and a missing one look the same.
