@@ -90,6 +90,9 @@ func OpenSessionRepository(path string) (*SessionRepository, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := addKeyToken(db); err != nil {
+		return nil, err
+	}
 	rows, err := db.Query("SELECT op, data FROM ops ORDER BY n")
 	if err != nil {
 		return nil, err

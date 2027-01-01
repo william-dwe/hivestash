@@ -14,6 +14,18 @@ import (
 const keyTable = `CREATE TABLE IF NOT EXISTS keys(id TEXT PRIMARY KEY, name TEXT, hash TEXT UNIQUE, token TEXT, scopes TEXT,
 	created INTEGER, used INTEGER NOT NULL DEFAULT 0)`
 
+// addKeyToken adds the token column to a table made by the first version, which kept only
+// the hash. Keys from then keep working, but their value is unknown and stays NULL.
+func addKeyToken(db *sql.DB) error {
+	var found bool
+	err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('keys') WHERE name = 'token')").Scan(&found)
+	if err != nil || found {
+		return err
+	}
+	_, err = db.Exec("ALTER TABLE keys ADD COLUMN token TEXT")
+	return err
+}
+
 const keyColumns = "SELECT id, name, scopes, created, used FROM keys"
 
 func readKey(row interface{ Scan(...any) error }) (entity.Agent, error) {
@@ -60,7 +72,7 @@ func keys(db *sql.DB) ([]entity.Agent, error) {
 	}
 	// Only this list carries the keys themselves; signing in never reads them.
 	for i, a := range list {
-		if err := db.QueryRow("SELECT token FROM keys WHERE id = ?", a.ClientID).Scan(&list[i].Token); err != nil {
+		if err := db.QueryRow("SELECT COALESCE(token, '') FROM keys WHERE id = ?", a.ClientID).Scan(&list[i].Token); err != nil {
 			return nil, err
 		}
 	}
