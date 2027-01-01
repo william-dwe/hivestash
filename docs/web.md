@@ -18,7 +18,8 @@ The consent page marks its password field `new-password` so a browser does not f
 
 When you are signed in, the consent page on `/authorize` asks for no password for an app on
 your own computer: one whose "Returns to" address starts with `http://` and names exactly
-`localhost`, `127.0.0.1` or `[::1]`. One click on Approve connects it, so read the client's
+`localhost`, `127.0.0.1` or `[::1]`, and which asks for the answer in the address's query (the
+default; not `fragment` or `form_post`). One click on Approve connects it, so read the client's
 name and "Returns to" first. Any other app, such as claude.ai or ChatGPT, needs the password,
 even when you are signed in. The session also counts only on the private address, with the web
 app and `/authorize` on one hostname, for an unexpired session, and for a request the browser

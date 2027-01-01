@@ -137,8 +137,8 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		h.provider.WriteAuthorizeError(ctx, w, ar, err)
 		return
 	}
-	// The address this request will really be sent to decides whether the session counts.
-	local := onThisComputer(ar.GetRedirectURI())
+	// Where and how this request will really be answered decides whether the session counts.
+	local := onThisComputer(ar.GetRedirectURI()) && answersInQuery(ar.GetResponseMode())
 	// Only after the request proved good, so that errors still go back to the client.
 	if query := r.URL.Query(); h.dashboard != nil && local && !signedIn && r.Method == http.MethodGet &&
 		r.Header.Get("Sec-Fetch-Site") == "cross-site" && !query.Has(stepParam) {

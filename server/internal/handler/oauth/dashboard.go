@@ -4,6 +4,8 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+
+	"authelia.com/provider/oauth2"
 )
 
 // DashboardSessions says whether a session of the web app is still good.
@@ -36,6 +38,13 @@ func onThisComputer(redirect *url.URL) bool {
 		return true
 	}
 	return false
+}
+
+// answersInQuery reports that the code goes in the query of that address, the default for
+// the one flow served here. A browser carries a fragment along a redirect, and a form_post
+// page holds the code itself, so either could take it on from this computer to another.
+func answersInQuery(mode oauth2.ResponseModeType) bool {
+	return mode == oauth2.ResponseModeDefault || mode == oauth2.ResponseModeQuery
 }
 
 // signedIn reads the owner's dashboard session and removes the cookie from the request,
