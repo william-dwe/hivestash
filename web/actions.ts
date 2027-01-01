@@ -25,31 +25,26 @@ export async function revoke(form: FormData) {
 }
 
 // The dropdown's value is a permission, with "+sensitive" when sensitive notes are included.
-function chosen(form: FormData) {
-  const [permission, extra] = String(form.get("permission") ?? "").split("+");
+function chosen(value: string) {
+  const [permission, extra] = value.split("+");
   return { permission, sensitive: extra === "sensitive" };
 }
 
-export type Made = { key?: string; name?: string; error?: string };
-
-export async function createKey(_: Made, form: FormData): Promise<Made> {
-  const name = String(form.get("name") ?? "").trim();
+export async function createKey(name: string, permission: string): Promise<{ key?: string; error?: string }> {
   try {
-    const res = await api<{ key: string }>("/keys", {
-      name, ...chosen(form),
-    });
+    const res = await api<{ key: string }>("/keys", { name: String(name).trim(), ...chosen(String(permission)) });
     revalidatePath("/keys");
-    return { key: res?.key, name };
+    return { key: res?.key };
   } catch (e) {
     unstable_rethrow(e); // a redirect to sign-in must still happen
     if ((e as { digest?: string }).digest === UNREACHABLE) return { error: "Cannot reach Hivestash. Try again in a moment." };
-    return { error: "The key was not created. Give a name of up to 60 characters." };
+    return { error: "The key was not created. The name may be too long (60 characters, fewer with accents), or there are 100 keys already." };
   }
 }
 
 export async function setPermission(form: FormData) {
   await api("/permission", {
-    client: String(form.get("client") ?? ""), ...chosen(form),
+    client: String(form.get("client") ?? ""), ...chosen(String(form.get("permission") ?? "")),
   });
   revalidatePath("/keys");
 }

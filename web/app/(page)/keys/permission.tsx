@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { setPermission } from "@/actions";
+import Select from "@/app/component/ui/select";
 
 const choices = {
   save: "save: add notes only",
@@ -11,11 +12,24 @@ const choices = {
   "maintain+sensitive": "maintain + sensitive notes",
 };
 
-export function Permission({ label, value, onChange }: { label: string; value: string; onChange?: (next: string) => void }) {
+export type Choice = keyof typeof choices;
+
+// What the server lets a key do (server/internal/entity/agent.go). Maintain has no tools of its own yet.
+export const allows: Record<Choice, string> = {
+  save: "Adds notes. Cannot search or read anything.",
+  capture: "Adds notes. Searches and reads all but sensitive ones.",
+  "capture+sensitive": "Adds notes. Searches and reads all, sensitive ones too.",
+  maintain: "For now the same as capture, without sensitive notes.",
+  "maintain+sensitive": "For now the same as capture, with sensitive notes.",
+};
+
+export function Permission({ label, value, onChange, describedBy }: {
+  label?: string; value: string; onChange: (next: Choice) => void; describedBy?: string;
+}) {
   return (
-    <select name="permission" aria-label={label} defaultValue={value} onChange={onChange && ((e) => onChange(e.target.value))}>
+    <Select name="permission" aria-label={label} aria-describedby={describedBy} defaultValue={value} onChange={(e) => onChange(e.target.value as Choice)}>
       {Object.entries(choices).map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-    </select>
+    </Select>
   );
 }
 
@@ -23,7 +37,7 @@ export function Permission({ label, value, onChange }: { label: string; value: s
 export function ChangePermission({ client, name, value }: { client: string; name: string; value: string }) {
   const form = useRef<HTMLFormElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [next, setNext] = useState(value);
+  const [next, setNext] = useState(value as Choice);
   return (
     <form ref={form} action={setPermission}>
       <input type="hidden" name="client" value={client} />
@@ -31,7 +45,7 @@ export function ChangePermission({ client, name, value }: { client: string; name
       <dialog ref={dialog} className="dialog" aria-label={`Change what ${name} may do?`} onClose={() => form.current?.reset()}>
         <div className="stack">
           <h3>Change what {name} may do?</h3>
-          <p>From its next request: <strong>{choices[next as keyof typeof choices]}</strong>.</p>
+          <p>From its next request: <strong>{choices[next]}</strong>.</p>
           <div className="buttons">
             <button type="button" autoFocus className="btn secondary" onClick={() => dialog.current?.close()}>Cancel</button>
             <button type="button" className="btn primary" onClick={() => { form.current?.requestSubmit(); }}>Change</button>

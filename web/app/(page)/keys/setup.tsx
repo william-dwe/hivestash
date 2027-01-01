@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Icon from "@/app/component/ui/icons";
+import Popup from "@/app/component/ui/popup";
 import Secret from "@/app/component/ui/secret";
 
 type Connection = { name: string; value: string; url: string };
@@ -36,38 +37,28 @@ function Codex({ value, url }: Connection) {
 const agents = { "Claude Code": Claude, Codex };
 
 // A key and how to connect an agent with it, one agent at a time. Shown after a key is made and by Setup.
-export function SetupPopup({ onClose, ...connection }: Connection & { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const outside = useRef(false); // whether the press began on the backdrop, so that selecting text never closes it
+export function Setup({ onClose, ...connection }: Connection & { onClose: () => void }) {
   const [agent, setAgent] = useState<keyof typeof agents>("Claude Code");
   const Steps = agents[agent];
-  useEffect(() => {
-    const d = dialog.current!;
-    d.showModal();
-    return () => d.close();
-  }, []);
   return (
-    <dialog ref={dialog} className="dialog made" aria-label={`Key for ${connection.name}`} onClose={onClose}
-      onMouseDown={(e) => {
-        const b = e.currentTarget.getBoundingClientRect();
-        outside.current = e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom;
-      }}
-      onClick={(e) => { if (outside.current && e.target === e.currentTarget) e.currentTarget.close(); }}>
-      <div className="stack">
-        <div>
-          <h3>Key for {connection.name}</h3>
-          <p className="muted">You can open this again with Setup in the list of keys.</p>
-          <Secret what="the key" value={connection.value} />
-        </div>
-        <div className="segmented" role="group" aria-label="Agent to set up">
-          {(Object.keys(agents) as (keyof typeof agents)[]).map((a) => (
-            <button key={a} type="button" aria-pressed={a === agent} onClick={() => setAgent(a)}>{a}</button>
-          ))}
-        </div>
-        <Steps {...connection} />
-        <div className="buttons"><button type="button" className="btn primary" onClick={() => dialog.current?.close()}>Done</button></div>
+    <div className="stack">
+      <div>
+        <h3>Key for {connection.name}</h3>
+        <p className="muted">You can open this again with Setup in the list of keys.</p>
+        <Secret what="the key" value={connection.value} />
       </div>
-    </dialog>
+      <div className="next">
+        <h4>Next: pair it with your agent</h4>
+        <p className="muted">Choose the agent you use, then follow the steps.</p>
+      </div>
+      <div className="segmented" role="group" aria-label="Agent to set up">
+        {(Object.keys(agents) as (keyof typeof agents)[]).map((a) => (
+          <button key={a} type="button" aria-pressed={a === agent} onClick={() => setAgent(a)}>{a}</button>
+        ))}
+      </div>
+      <Steps {...connection} />
+      <div className="buttons"><button type="button" className="btn primary" onClick={onClose}>Done</button></div>
+    </div>
   );
 }
 
@@ -78,7 +69,11 @@ export function SetupButton(connection: Connection) {
       <button type="button" className="btn secondary small" aria-label={`Setup for ${connection.name}`} onClick={() => setOpen(true)}>
         <Icon name="link" />Setup
       </button>
-      {open && <SetupPopup {...connection} onClose={() => setOpen(false)} />}
+      {open && (
+        <Popup label={`Key for ${connection.name}`} onClose={() => setOpen(false)}>
+          <Setup {...connection} onClose={() => setOpen(false)} />
+        </Popup>
+      )}
     </>
   );
 }
