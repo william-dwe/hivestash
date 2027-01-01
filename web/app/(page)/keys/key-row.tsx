@@ -7,12 +7,15 @@ import { ChangePermission } from "./permission";
 import { SetupButton } from "./setup";
 
 const when = (at: string) => at.slice(0, 16).replace("T", " ");
-const permissions = ["save", "capture", "maintain"];
+const permissions = ["read", "capture", "save", "maintain"];
+// The words of the dropdown (permission.tsx). Maintain has no tools of its own yet, so it reads as capture.
+const words: Record<string, string> = { read: "Read only", capture: "Read and write", maintain: "Read and write", save: "Only add notes" };
 
 export default function KeyRow({ a, url }: { a: Agent; url: string }) {
   const permission = permissions.find((p) => a.scopes.includes(p)) ?? "";
   const sensitive = a.scopes.includes("sensitive");
-  const choice = permission !== "save" && sensitive ? `${permission}+sensitive` : permission;
+  const listed = permission === "maintain" ? "capture" : permission;
+  const choice = listed !== "save" && sensitive ? `${listed}+sensitive` : listed;
   return (
     <div className="key-row">
       <div className="who">
@@ -27,7 +30,7 @@ export default function KeyRow({ a, url }: { a: Agent; url: string }) {
         <ChangePermission key={choice} client={a.client} name={a.name} value={choice} />
       ) : (
         <>
-          <span className={permission === "maintain" ? "badge warn" : "badge"}>{permission}</span>
+          <span className="badge">{words[permission] ?? permission}</span>
           {sensitive && <span className="badge warn">sensitive</span>}
         </>
       )}
