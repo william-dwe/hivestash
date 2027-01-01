@@ -54,7 +54,7 @@ type AdminPanelUsecaseConfig struct {
 // NewAdminPanelUsecase returns the usecase.
 func NewAdminPanelUsecase(c AdminPanelUsecaseConfig) AdminPanelUsecase {
 	if c.Sessions == nil {
-		c.Sessions = NewSessionUsecase(SessionLife)
+		c.Sessions = NewDashboardSessions()
 	}
 	return &adminPanelUsecaseImpl{owner: c.OwnerUsecase, knowledge: c.HivestashDBReader, search: c.SearchIndexRepository,
 		agents: c.AgentRepository, committer: c.CommitterClient, sessions: c.Sessions}
