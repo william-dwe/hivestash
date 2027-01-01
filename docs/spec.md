@@ -198,7 +198,7 @@ Whoever sets up Hivestash chooses how it can be reached. Access mode is separate
 ## Sign-in
 
 - Hivestash runs its own OAuth 2.1 login. There is no separate login service and one owner account.
-- I connect an agent, sign in on a Hivestash page, choose its scope, and approve it. I can revoke each agent separately.
+- I connect an agent, sign in on a Hivestash page, choose its scope, and approve it. I can revoke each agent separately. On the private address, a current sign-in to the web app stands in for the password, but only for an app on my own computer (see [web.md](web.md)).
 - Support client ID metadata documents, dynamic registration and client IDs created by hand, so that Claude, ChatGPT, Claude Code and Codex can each connect.
 - Require PKCE with S256. Tie each token to the server address, rotate refresh tokens, and store tokens and the owner password only as hashes.
 - Limit failed logins.

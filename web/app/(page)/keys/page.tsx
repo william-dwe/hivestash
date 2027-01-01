@@ -37,7 +37,7 @@ export default async function Keys() {
         agents={agents.filter((a) => a.key)}>
         <CreateKey url={url} />
       </List>
-      <List title="Signed-in apps" icon="apps" about="Apps that signed in with your password. To change one, revoke it and connect again."
+      <List title="Signed-in apps" icon="apps" about="Apps that signed in. To change one, revoke it and connect again."
         empty="No app is signed in." url={url} agents={agents.filter((a) => !a.key)} />
     </Frame>
   );

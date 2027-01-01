@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/william-dwe/hivestash/server/internal/repository"
+	"github.com/william-dwe/hivestash/server/internal/usecase"
 )
 
 func env(name, fallback string) string { return cmp.Or(os.Getenv(name), fallback) }
@@ -24,51 +25,83 @@ func HTTP(h http.Handler) *http.Server {
 		WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
 }
 
-// Serve runs the MCP tools and sign-in, configured by the environment. Each address
-// has its own sign-in records, so a token for one is refused by the other.
-func Serve() error {
+// address is one sign-in address and where it listens.
+type address struct {
+	name, listen string
+	config       Config
+}
+
+// wiring is what Serve runs. A nil panel means no panel API.
+type wiring struct {
+	addresses   []address
+	panel       *AdminPanelConfig
+	panelListen string
+}
+
+// wire reads the environment and decides what gets what. It opens nothing.
+func wire() wiring {
 	db := env("HIVESTASH_DB", "/data")
 	state := env("HIVESTASH_STATE", "/state")
 	socket := env("HIVESTASH_SOCKET", "/run/hivestash/committer.sock")
-	fail := make(chan error)
-	started := 0
+	var w wiring
+	// One session store, so that the dashboard's sign-in counts on the private address.
+	var dashboard usecase.SessionUsecase
+	if w.panelListen = os.Getenv("HIVESTASH_PANEL_ADDR"); w.panelListen != "" {
+		dashboard = usecase.NewDashboardSessions()
+		w.panel = &AdminPanelConfig{Dir: db, Database: filepath.Join(state, "private.db"),
+			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"), PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
+			URL: os.Getenv("HIVESTASH_PRIVATE_URL"), Socket: socket, Sessions: dashboard}
+	}
 	for _, mode := range []string{"PRIVATE", "PUBLIC"} {
 		url := os.Getenv("HIVESTASH_" + mode + "_URL")
 		if url == "" {
 			continue
 		}
 		public := mode == "PUBLIC"
-		router, err := NewRouter(Config{
+		config := Config{
 			BaseURL: url, Public: public, PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
 			Password:  os.Getenv("HIVESTASH_OWNER_PASSWORD"),
 			Database:  filepath.Join(state, strings.ToLower(mode)+".db"),
 			Tools:     Tools(db, socket, os.Getenv("HIVESTASH_ALERT_URL")),
 			NoteLimit: repository.NewHivestashDBReader(db).MaxBytes,
-		})
-		if err != nil {
-			return fmt.Errorf("%s address: %w", strings.ToLower(mode), err)
+		}
+		if !public {
+			config.Dashboard = dashboard
 		}
 		port := map[bool]string{false: ":8795", true: ":8796"}[public]
-		l, err := net.Listen("tcp", env("HIVESTASH_"+mode+"_ADDR", "127.0.0.1"+port))
+		w.addresses = append(w.addresses, address{name: strings.ToLower(mode),
+			listen: env("HIVESTASH_"+mode+"_ADDR", "127.0.0.1"+port), config: config})
+	}
+	return w
+}
+
+// Serve runs the MCP tools and sign-in, configured by the environment. Each address
+// has its own sign-in records, so a token for one is refused by the other.
+func Serve() error {
+	w := wire()
+	fail := make(chan error)
+	for _, a := range w.addresses {
+		router, err := NewRouter(a.config)
+		if err != nil {
+			return fmt.Errorf("%s address: %w", a.name, err)
+		}
+		l, err := net.Listen("tcp", a.listen)
 		if err != nil {
 			return err
 		}
-		started++
-		log.Printf("%s address %s on %s", strings.ToLower(mode), url, l.Addr())
+		log.Printf("%s address %s on %s", a.name, a.config.BaseURL, l.Addr())
 		go func() { fail <- HTTP(router).Serve(l) }()
 	}
-	if started == 0 {
+	if len(w.addresses) == 0 {
 		return errors.New("set HIVESTASH_PRIVATE_URL, HIVESTASH_PUBLIC_URL or both")
 	}
 	// The panel API is for the web container only. Never publish this port.
-	if addr := os.Getenv("HIVESTASH_PANEL_ADDR"); addr != "" {
-		router, err := NewAdminPanelRouter(AdminPanelConfig{Dir: db, Database: filepath.Join(state, "private.db"),
-			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"), PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
-			URL: os.Getenv("HIVESTASH_PRIVATE_URL"), Socket: socket})
+	if w.panel != nil {
+		router, err := NewAdminPanelRouter(*w.panel)
 		if err != nil {
 			return fmt.Errorf("panel: %w", err)
 		}
-		l, err := net.Listen("tcp", addr)
+		l, err := net.Listen("tcp", w.panelListen)
 		if err != nil {
 			return err
 		}

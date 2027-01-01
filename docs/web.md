@@ -21,6 +21,20 @@ list of keys, from its next request. The server still accepts `save` (adds notes
 
 The consent page marks its password field `new-password` so a browser does not fill it by itself; another browser or an extension may still do so.
 
+When you are signed in, the consent page on `/authorize` asks for no password for an app on
+your own computer: one whose "Returns to" address starts with `http://` and names exactly
+`localhost`, `127.0.0.1` or `[::1]`, and which asks for the answer in the address's query (the
+default; not `fragment` or `form_post`). One click on Approve connects it, so read the client's
+name and "Returns to" first. Any other app, such as claude.ai or ChatGPT, needs the password,
+even when you are signed in. The session also counts only on the private address, with the web
+app and `/authorize` on one hostname, for an unexpired session, and for a request the browser
+marks `Sec-Fetch-Site: same-origin`. Anything else gets the password form, and a public address
+always asks. A proxy must pass that header through.
+Sign out, or restart `serve`, to end it.
+
+Arriving from another site with such an app, the page reloads itself once, because the
+browser holds back the `SameSite=Strict` cookie on that first load.
+
 Route one hostname like this: `/mcp`, `/authorize`, `/token`, `/revoke`, `/register` and
 `/.well-known/*` to port 8795, everything else to port 3300.
 

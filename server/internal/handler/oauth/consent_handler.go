@@ -14,12 +14,15 @@ import (
 
 // ConsentHandler shows the owner who is asking and records the answer.
 type ConsentHandler struct {
+	origin   string
 	resource string
 	public   bool
 	provider oauth2.Provider
 	owner    usecase.OwnerUsecase
 	access   usecase.AccessUsecase
 	clients  ClientNames
+
+	dashboard DashboardSessions
 }
 
 // ConsentHandlerConfig wires a ConsentHandler.
@@ -30,12 +33,18 @@ type ConsentHandlerConfig struct {
 	OwnerUsecase  usecase.OwnerUsecase
 	AccessUsecase usecase.AccessUsecase
 	ClientNames   ClientNames
+	// Dashboard lets a signed-in owner approve an app on their own computer without the
+	// password. Nil, or Public, always asks for it.
+	Dashboard DashboardSessions
 }
 
 // NewConsentHandler returns the handler.
 func NewConsentHandler(c ConsentHandlerConfig) *ConsentHandler {
-	return &ConsentHandler{resource: c.BaseURL + "/mcp", public: c.Public, provider: c.Provider,
-		owner: c.OwnerUsecase, access: c.AccessUsecase, clients: c.ClientNames}
+	if c.Public {
+		c.Dashboard = nil
+	}
+	return &ConsentHandler{origin: c.BaseURL, resource: c.BaseURL + "/mcp", public: c.Public, provider: c.Provider,
+		owner: c.OwnerUsecase, access: c.AccessUsecase, clients: c.ClientNames, dashboard: c.Dashboard}
 }
 
 // The page has no scripts, and its content policy allows none.
@@ -80,10 +89,12 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-
 {{if .Private}}<label class="check"><input type="checkbox" name="sensitive" value="yes"><span><b>Include sensitive notes</b><span class="sub">The agent's model provider will receive them.</span></span></label>{{end}}
 </fieldset>
 <hr>
-<p><label>Owner password<input type="password" name="password" required autocomplete="new-password"></label></p>
+{{if .SignedIn}}<p>You are signed in to the dashboard. No password is needed.</p>{{else}}<p><label>Owner password<input type="password" name="password" required autocomplete="new-password"></label></p>{{end}}
 <button>Approve</button>
 </form>
 </main>`))
+
+var errNoPassword = errors.New("no password")
 
 // preselect is the access the page starts with: read and write, unless the app asks to
 // read and for nothing that writes. Without the condition it is always read and write.
@@ -110,7 +121,9 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	signedIn := h.signedIn(r)
 	// Take the owner's fields out so the library never stores the password.
+	typed := r.PostForm.Has("password")
 	password, choice := r.PostForm.Get("password"), r.PostForm.Get("grant")
 	sensitive := r.PostForm.Get("sensitive") == "yes"
 	for _, k := range []string{"password", "grant", "sensitive"} {
@@ -124,9 +137,19 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		h.provider.WriteAuthorizeError(ctx, w, ar, err)
 		return
 	}
+	// Where and how this request will really be answered decides whether the session counts.
+	local := onThisComputer(ar.GetRedirectURI()) && answersInQuery(ar.GetResponseMode())
+	// Only after the request proved good, so that errors still go back to the client.
+	if query := r.URL.Query(); h.dashboard != nil && local && !signedIn && r.Method == http.MethodGet &&
+		r.Header.Get("Sec-Fetch-Site") == "cross-site" && !query.Has(stepParam) {
+		query.Set(stepParam, "1")
+		header.Set("Content-Type", "text/html; charset=utf-8")
+		step.Execute(w, "/authorize?"+query.Encode())
+		return
+	}
 	view := struct {
 		Error, Name, ID, Redirect, Action string
-		Private                           bool
+		Private, SignedIn                 bool
 		Grant                             string // the access picked on the page
 	}{
 		Private: !h.public, ID: ar.GetClient().GetID(), Redirect: ar.GetRedirectURI().String(), Action: "/authorize?" + r.URL.RawQuery,
@@ -136,13 +159,25 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 	if view.Name == "" {
 		view.Name = "unnamed client"
 	}
+	// A browser that sends no Sec-Fetch-Site could not approve without the password.
+	view.SignedIn = local && signedIn && r.Header.Get("Sec-Fetch-Site") != ""
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		// Shown again, the page keeps the owner's pick. A choice it does not offer picks none.
 		view.Grant = choice
-		err := h.owner.Check(password)
+		var err error
+		view.SignedIn = local && signedIn && password == "" && h.fromThisPage(r)
+		switch {
+		case view.SignedIn: // the session stands in for the password
+		case h.dashboard != nil && !typed: // nothing was guessed, so it does not count towards the lockout
+			err = errNoPassword
+		default:
+			err = h.owner.Check(password)
+		}
 		scopes, chosen := h.access.Grant(choice, sensitive, ar.GetRequestedScopes().Has(entity.ScopeOffline))
 		switch {
+		case errors.Is(err, errNoPassword):
+			view.Error, status = "Enter the owner password.", http.StatusUnauthorized
 		case errors.Is(err, errorlist.ErrLocked):
 			view.Error, status = "Too many failed attempts. Try again later.", http.StatusTooManyRequests
 		case err != nil:
