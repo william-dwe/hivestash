@@ -62,6 +62,7 @@ type Report struct {
 	Errors, Warnings []string
 	Pages            []Page
 	RawItems         int
+	irregular        []string // paths that are not regular files
 }
 
 func (r *Report) errf(path, format string, a ...any) {
@@ -86,6 +87,7 @@ func walk(r *Report, dir, sub string, visit func(rel, path string)) error {
 		rel, _ := filepath.Rel(dir, p)
 		if !d.Type().IsRegular() {
 			r.errf(rel, "not a regular file")
+			r.irregular = append(r.irregular, filepath.ToSlash(rel))
 			return nil
 		}
 		visit(filepath.ToSlash(rel), p)

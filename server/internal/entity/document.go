@@ -7,7 +7,12 @@ type Document struct {
 	Path, ID, Title, Type, Domain, Status, Verification string
 	Labels, Aliases                                     []string
 	Inbox, Sensitive                                    bool
-	Text                                                string // the whole file
+	// Unreadable marks a wiki page whose settings cannot be trusted, so its names may be unknown.
+	// It is always sensitive.
+	Unreadable bool
+	// Relations are the pages a wiki page names in its relations.
+	Relations []string
+	Text      string // the whole file
 	// Where a note came from; wiki pages and skills leave these empty.
 	Source, Author, Date string
 	// Version identifies the exact text; set where the owner reads one document.

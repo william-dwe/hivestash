@@ -21,6 +21,8 @@ import (
 type CommitUsecase interface {
 	// Save refuses secrets, never saves one request key twice, and returns the note's id.
 	Save(ctx context.Context, sub entity.Submission) (string, error)
+	// NoteLimit is the most bytes a note's text may hold.
+	NoteLimit() (int64, error)
 	// Verify records the owner's verdict on a wiki page, if the page is still the version read.
 	Verify(ctx context.Context, path, version string, verified bool) error
 }
@@ -44,6 +46,8 @@ func NewCommitUsecase(c CommitUsecaseConfig) CommitUsecase {
 	return &commitUsecaseImpl{notes: c.HivestashDBWriter, alerts: c.AlertClient, push: c.Push}
 }
 
+func (u *commitUsecaseImpl) NoteLimit() (int64, error) { return u.notes.MaxBytes() }
+
 func (u *commitUsecaseImpl) Save(ctx context.Context, sub entity.Submission) (string, error) {
 	limit, err := u.notes.MaxBytes()
 	if err != nil {
@@ -53,31 +57,51 @@ func (u *commitUsecaseImpl) Save(ctx context.Context, sub entity.Submission) (st
 		return "", fmt.Errorf("%w: text, source and author are required", errorlist.ErrRefused)
 	}
 	if int64(len(sub.Text)) > limit {
-		return "", fmt.Errorf("%w: the note is too large", errorlist.ErrRefused)
+		return "", fmt.Errorf("%w: the note is %d bytes and at most %d fit; split it into smaller notes",
+			errorlist.ErrRefused, len(sub.Text), limit)
 	}
 	if found := secrets.Scan([]byte(sub.Text + "\n" + sub.Source + "\n" + sub.Author + "\n" + sub.RequestKey)); len(found) > 0 {
 		return "", fmt.Errorf("%w: looks like it holds a password or key (%s)", errorlist.ErrRefused, strings.Join(found, "; "))
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if id := u.notes.Find(sub.Author, sub.RequestKey); id != "" {
-		return id, nil
-	}
-	now := time.Now()
-	id := vault.NewID(now)
-	if err := u.notes.Add(ctx, id, now.Format("2006-01-02"), sub); err != nil {
+	id, added, err := u.add(ctx, sub)
+	if err != nil {
 		u.alerts.Alert("a captured note was not committed")
 		return "", err
 	}
-	if u.push {
+	if added && u.push {
 		go u.pushNow()
 	}
 	return id, nil
 }
 
+// add commits the note, unless an earlier request already did.
+func (u *commitUsecaseImpl) add(ctx context.Context, sub entity.Submission) (id string, added bool, err error) {
+	if err := ctx.Err(); err != nil { // the agent gave up while waiting for its turn
+		return "", false, err
+	}
+	if err := u.notes.Recover(ctx); err != nil {
+		return "", false, err
+	}
+	if id, err := u.notes.Find(ctx, sub.Author, sub.RequestKey); id != "" || err != nil {
+		return id, false, err
+	}
+	id, date := u.notes.Leftover(sub)
+	if id == "" {
+		now := time.Now()
+		id, date = vault.NewID(now), now.Format("2006-01-02")
+	}
+	return id, true, u.notes.Add(ctx, id, date, sub)
+}
+
 func (u *commitUsecaseImpl) Verify(ctx context.Context, path, version string, verified bool) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if err := u.notes.Recover(ctx); err != nil {
+		u.alerts.Alert("a verification was not committed")
+		return err
+	}
 	docs, err := u.notes.Docs()
 	if err != nil {
 		return err

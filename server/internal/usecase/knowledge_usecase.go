@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -51,27 +52,39 @@ func (u *knowledgeUsecaseImpl) visible(agent entity.Agent) ([]entity.Document, e
 	if agent.CanSeeSensitive() {
 		return all, nil
 	}
-	hidden := map[string]bool{}
+	hidden, open := map[string]bool{}, map[string]bool{}
+	unsure := false
 	var out []entity.Document
 	for _, d := range all {
+		names := hidden
 		if !d.Sensitive {
 			out = append(out, d)
-			continue
+			names = open
 		}
+		unsure = unsure || d.Unreadable
 		stem := strings.TrimSuffix(filepath.Base(d.Path), ".md")
 		for _, n := range append([]string{d.ID, d.Title, stem}, d.Aliases...) {
-			hidden[strings.ToLower(n)] = true
+			names[strings.ToLower(n)] = true
 		}
 	}
+	// While the names of some hidden page are unknown, a name is shown only if an open page has it.
+	hides := func(name string) bool {
+		name = strings.ToLower(strings.TrimSpace(name))
+		return hidden[name] || unsure && !open[name]
+	}
 	for i := range out {
-		out[i].Text = redact(out[i], hidden)
+		out[i].Text = redact(out[i], hidden, hides)
 	}
 	return out, nil
 }
 
-func redact(d entity.Document, hidden map[string]bool) string {
-	text := linkRe.ReplaceAllStringFunc(d.Text, func(l string) string {
-		if hidden[strings.ToLower(strings.TrimSpace(linkRe.FindStringSubmatch(l)[1]))] {
+func redact(d entity.Document, hidden map[string]bool, hides func(string) bool) string {
+	text := d.Text
+	if !d.Inbox {
+		text = strings.ReplaceAll(text, "\r\n", "\n") // as pages are parsed
+	}
+	text = linkRe.ReplaceAllStringFunc(text, func(l string) string {
+		if hides(linkRe.FindStringSubmatch(l)[1]) {
 			return "[[hidden]]"
 		}
 		return l
@@ -83,7 +96,15 @@ func redact(d entity.Document, hidden map[string]bool) string {
 	}
 	if _, rel, found := strings.Cut(head, "\nrelations:"); found {
 		clean := rel
-		for n := range hidden {
+		names := slices.Collect(maps.Keys(hidden))
+		for _, n := range d.Relations {
+			if hides(n) {
+				names = append(names, n)
+			}
+		}
+		// Longest first, so that a name inside another one does not leave the rest behind.
+		slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
+		for _, n := range names {
 			if n != "" {
 				clean = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(n)).ReplaceAllString(clean, "hidden")
 			}
