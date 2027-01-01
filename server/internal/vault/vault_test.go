@@ -162,3 +162,22 @@ func TestNewID(t *testing.T) {
 		t.Fatal(a, b)
 	}
 }
+
+func TestWarnsAboutNamesThatAreNotClear(t *testing.T) {
+	dir := newDB(t)
+	text := page(add(t, dir, "note", "normal"))
+	write(t, filepath.Join(dir, "wiki/projects/clear.md"), strings.Replace(text, "sensitivity: normal", "sensitivity: sensitive", 1))
+	write(t, filepath.Join(dir, "wiki/projects/open.md"), strings.Replace(text, "title: Example", "title: Open # old", 1))
+	r, err := vault.Validate(dir)
+	must(t, err)
+	if len(r.Warnings) > 0 {
+		t.Error(r.Warnings)
+	}
+	write(t, filepath.Join(dir, "wiki/projects/comment.md"), strings.NewReplacer("sensitivity: normal", "sensitivity: sensitive", "title: Example", "title: Name # old").Replace(text))
+	write(t, filepath.Join(dir, "wiki/projects/copy.markdown"), text)
+	r, err = vault.Validate(dir)
+	must(t, err)
+	if len(r.Warnings) != 2 || !strings.Contains(strings.Join(r.Warnings, "\n"), "comment.md: its id") || !strings.Contains(strings.Join(r.Warnings, "\n"), "copy.markdown: not a .md page") {
+		t.Error(r.Warnings)
+	}
+}

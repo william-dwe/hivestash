@@ -23,8 +23,20 @@ func NewCommitHandler(commit usecase.CommitUsecase) *CommitHandler {
 
 // Save takes one note.
 func (h *CommitHandler) Save(w http.ResponseWriter, r *http.Request) {
+	limit, err := h.commit.NoteLimit()
+	if err != nil {
+		log.Print(err)
+		http.Error(w, "could not save", http.StatusInternalServerError)
+		return
+	}
 	var sub entity.Submission
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&sub) != nil {
+	err = json.NewDecoder(http.MaxBytesReader(w, r.Body, entity.RequestBytes(limit))).Decode(&sub)
+	if tooLarge := new(http.MaxBytesError); errors.As(err, &tooLarge) {
+		http.Error(w, fmt.Sprintf("%v: the request is too large; a note holds at most %d bytes", errorlist.ErrRefused, limit),
+			http.StatusUnprocessableEntity)
+		return
+	}
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
