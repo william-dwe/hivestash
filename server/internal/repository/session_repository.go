@@ -90,25 +90,24 @@ func OpenSessionRepository(path string) (*SessionRepository, error) {
 	if err != nil {
 		return nil, err
 	}
-	return j, j.replay()
+	_, err = j.replay()
+	return j, err
 }
 
-// replay loads the records into the memory store.
-func (j *SessionRepository) replay() error {
-	rows, err := j.db.Query("SELECT op, data FROM ops ORDER BY n")
+// replay loads the records into the memory store. It also returns the renewals that have
+// spent a refresh token but not yet recorded the next one: grant ID to spent signature.
+func (j *SessionRepository) replay() (map[string]string, error) {
+	records, err := j.records()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer rows.Close()
+	renewing := map[string]string{}
 	ctx := context.Background()
-	for rows.Next() {
-		var op, data string
+	for _, r := range records {
+		op := r.op
 		var s stored
-		if err := rows.Scan(&op, &data); err != nil {
-			return err
-		}
-		if err := json.Unmarshal([]byte(data), &s); err != nil {
-			return err
+		if err := json.Unmarshal([]byte(r.data), &s); err != nil {
+			return nil, err
 		}
 		switch op {
 		case "client":
@@ -118,10 +117,15 @@ func (j *SessionRepository) replay() error {
 			err = j.MemoryStore.CreateAccessTokenSession(ctx, s.Signature, s.requester())
 		case "refresh":
 			err = j.MemoryStore.CreateRefreshTokenSession(ctx, s.Signature, s.AccessSession, s.requester())
+			delete(renewing, s.ID)
 		case "rotate": // already-gone tokens are fine to skip
-			_ = j.MemoryStore.RotateRefreshToken(ctx, s.ID, s.Signature)
+			// One that fails, as after a sign-out, began no renewal.
+			if j.MemoryStore.RotateRefreshToken(ctx, s.ID, s.Signature) == nil {
+				renewing[s.ID] = s.Signature
+			}
 		case "revoke-refresh":
 			_ = j.MemoryStore.RevokeRefreshToken(ctx, s.ID)
+			delete(renewing, s.ID)
 		case "revoke-access":
 			_ = j.MemoryStore.RevokeAccessToken(ctx, s.ID)
 		case "delete-access":
@@ -132,10 +136,31 @@ func (j *SessionRepository) replay() error {
 			err = fmt.Errorf("unknown sign-in record %q", op)
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return rows.Err()
+	return renewing, nil
+}
+
+type opRecord struct{ op, data string }
+
+// records reads the whole log and closes the query, so the database is not held while it
+// is applied.
+func (j *SessionRepository) records() ([]opRecord, error) {
+	rows, err := j.db.Query("SELECT op, data FROM ops ORDER BY n")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var records []opRecord
+	for rows.Next() {
+		var r opRecord
+		if err := rows.Scan(&r.op, &r.data); err != nil {
+			return nil, err
+		}
+		records = append(records, r)
+	}
+	return records, rows.Err()
 }
 
 func (j *SessionRepository) write(op string, s stored) error {
@@ -273,8 +298,10 @@ func openExisting(path string) (*sql.DB, error) {
 }
 
 // live returns the grant behind every token that still works: the server's own lookups,
-// which know what was revoked or spent, and then the token's end.
-func (j *SessionRepository) live() ([]oauth2.Requester, error) {
+// which know what was revoked or spent, and then the token's end. A spent refresh token
+// still counts while its renewal is unrecorded, so that a list read in between, or after
+// one that died half-way, shows more and not less.
+func (j *SessionRepository) live(renewing map[string]string) ([]oauth2.Requester, error) {
 	var live []oauth2.Requester
 	now := time.Now()
 	add := func(kind oauth2.TokenType, req oauth2.Requester, err error) error {
@@ -298,6 +325,9 @@ func (j *SessionRepository) live() ([]oauth2.Requester, error) {
 	}
 	for sig := range j.RefreshTokens {
 		req, err := j.GetRefreshTokenSession(ctx, sig, nil)
+		if errors.Is(err, oauth2.ErrInactiveToken) && renewing[req.GetID()] == sig {
+			err = nil
+		}
 		if err := add(oauth2.RefreshToken, req, err); err != nil {
 			return nil, err
 		}
@@ -342,20 +372,26 @@ func Agents(path string) ([]entity.Agent, error) {
 	}
 	rows.Close()
 	j := &SessionRepository{MemoryStore: storage.NewMemoryStore(), db: db, names: map[string]string{}}
-	if err := j.replay(); err != nil {
+	renewing, err := j.replay()
+	if err != nil {
 		return nil, err
 	}
-	live, err := j.live()
+	live, err := j.live(renewing)
 	if err != nil {
 		return nil, err
 	}
 	held := map[string][][]string{}
+	unrenewable := map[string]bool{}
 	for _, req := range live {
 		id := req.GetClient().GetID()
 		held[id] = append(held[id], req.GetGrantedScopes())
 		// A client that cannot renew has an access token and no refresh record.
+		// Its line is dated by the latest of those.
 		if _, ok := found[id]; !ok {
-			found[id] = entity.Agent{ClientID: id, Name: names[id], Since: req.GetRequestedAt()}
+			unrenewable[id] = true
+		}
+		if at := req.GetRequestedAt(); unrenewable[id] && at.After(found[id].Since) {
+			found[id] = entity.Agent{ClientID: id, Name: names[id], Since: at}
 		}
 	}
 	// With nothing live, the line keeps what the latest sign-in was granted.
