@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/william-dwe/hivestash/server/internal/server"
 	"github.com/william-dwe/hivestash/server/internal/vault"
 	"github.com/william-dwe/hivestash/templates"
 )
@@ -117,7 +116,7 @@ func TestFailedSaveLeavesNothingAndRetryCommitsOnce(t *testing.T) {
 			t.Run(name+map[bool]string{true: ", restart"}[restart], func(t *testing.T) {
 				t.Parallel()
 				db := savingDB(t)
-				h := server.NewCommitterRouter(db, false, "")
+				h := committer(t, db)
 				status, start := git(t, db, "status", "--porcelain", "-uall"), commits(t, db)
 				repair := fault(t, db)
 				if code, out := post(h, "/capture", note("k")); code != 500 {
@@ -131,7 +130,7 @@ func TestFailedSaveLeavesNothingAndRetryCommitsOnce(t *testing.T) {
 					t.Errorf("left behind:\n%s\nbefore:\n%s", now, status)
 				}
 				if restart {
-					h = server.NewCommitterRouter(db, false, "")
+					h = committer(t, db)
 				}
 				code, id := post(h, "/capture", note("k"))
 				if code != 200 || commits(t, db) != start+1 {
@@ -159,7 +158,7 @@ func TestFailedVerifyKeepsThePage(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			db := savingDB(t)
-			h := server.NewCommitterRouter(db, false, "")
+			h := committer(t, db)
 			page, status, start := read(t, db, lampPage), git(t, db, "status", "--porcelain", "-uall"), commits(t, db)
 			in := verdict(t, db)
 			repair := fault(t, db)
@@ -194,7 +193,7 @@ func TestCrashHelper(t *testing.T) {
 		t.Skip("only run by TestCrash")
 	}
 	os.Setenv("HIVESTASH_CRASH_PID", strconv.Itoa(os.Getpid()))
-	h := server.NewCommitterRouter(db, false, "")
+	h := committer(t, db)
 	if os.Getenv("HIVESTASH_CRASH_ROUTE") == "/verify" {
 		post(h, "/verify", verdict(t, db))
 	} else {
@@ -233,7 +232,7 @@ func TestCrash(t *testing.T) {
 		t.Run("note, "+moment, func(t *testing.T) {
 			t.Parallel()
 			db := crash(t, "/capture", moment)
-			h := server.NewCommitterRouter(db, false, "")
+			h := committer(t, db)
 			notes, _ := filepath.Glob(filepath.Join(db, "inbox", "*.meta.json"))
 			if commits(t, db) != 1+done || len(notes) != done {
 				t.Error("after the restart:", commits(t, db), "commits,", notes)
@@ -255,7 +254,7 @@ func TestCrash(t *testing.T) {
 			}
 			newer := page + "Written after the crash.\n"
 			put(t, db, lampPage, newer)
-			h := server.NewCommitterRouter(db, false, "")
+			h := committer(t, db)
 			if read(t, db, lampPage) != newer {
 				t.Error("the recovery replaced a newer text")
 			}
@@ -274,7 +273,7 @@ func TestLeftoverNotes(t *testing.T) {
 	put(t, db, "inbox/SAME.md", "the made-up comet")
 	put(t, db, "inbox/CUT.md.meta.json", meta+`k2"}`)
 	put(t, db, "inbox/CUT.md", "the made-")
-	h, start := server.NewCommitterRouter(db, false, ""), commits(t, db)
+	h, start := committer(t, db), commits(t, db)
 	for range 2 {
 		if code, id := post(h, "/capture", note("k")); code != 200 || id != "SAME" || commits(t, db) != start+1 {
 			t.Error("the same note:", code, id, commits(t, db)-start)
@@ -293,7 +292,7 @@ func TestLeftoverNotes(t *testing.T) {
 
 func TestRequestKeySurvivesIngest(t *testing.T) {
 	db := savingDB(t)
-	h := server.NewCommitterRouter(db, false, "")
+	h := committer(t, db)
 	_, id := post(h, "/capture", note(`k "quoted"`))
 	raw, err := vault.Add(db, filepath.Join(db, "inbox", id+".md"), vault.Capture{})
 	if err != nil {

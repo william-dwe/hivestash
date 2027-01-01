@@ -18,6 +18,7 @@ type notes struct {
 }
 
 func (n *notes) MaxBytes() (int64, error)                                      { return 100, nil }
+func (n *notes) Close() error                                                  { return nil }
 func (n *notes) Recover(context.Context) error                                 { return nil }
 func (n *notes) Leftover(entity.Submission) (string, string)                   { return "", "" }
 func (n *notes) Find(context.Context, string, string) (string, error)          { return n.found, nil }

@@ -27,7 +27,7 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer := &http.Server{Handler: server.NewCommitterRouter(db, false, "")}
+	writer := &http.Server{Handler: committer(t, db)}
 	go writer.Serve(l)
 	defer writer.Close()
 	srv := httptest.NewUnstartedServer(nil)

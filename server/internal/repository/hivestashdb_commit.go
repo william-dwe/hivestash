@@ -27,6 +27,12 @@ const (
 	indexName  = "hivestash-index" // private: the next commit, then the next index
 	lockWriter = "hivestash"
 	lockWait   = 2 * time.Second
+
+	// The one writer holds a flock on this file. Whoever does not hold it must not touch any of
+	// the above: a lock that says hivestash is a dead writer's only because nobody else is alive.
+	writerLockName = "hivestash-committer"
+	// A writer that was just stopped, or a Git command it left running, gets this long to end.
+	writerLockWait = 3 * time.Second
 )
 
 // journal is what this writer puts in the lock file.
@@ -61,7 +67,12 @@ func exitCode(err error) int {
 // run runs git in the database and returns its output. index replaces the usual index file.
 func (r hivestashDBWriterImpl) run(ctx context.Context, index, stdin string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.dir, "-c", "user.name=hivestash-committer",
-		"-c", "user.email=committer@hivestash.invalid"}, args...)...)
+		"-c", "user.email=committer@hivestash.invalid", "-c", "core.fsmonitor=false"}, args...)...)
+	// A command that outlives a killed writer keeps the flock until it ends, so that the next
+	// writer does not start beside it. These two may run long and do not touch what is locked.
+	if r.lock != nil && args[0] != "gc" && args[0] != "push" {
+		cmd.ExtraFiles = []*os.File{r.lock}
+	}
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) } // lets git remove its locks
 	cmd.WaitDelay = 5 * time.Second
 	if index != "" {
@@ -84,6 +95,23 @@ func (r hivestashDBWriterImpl) gitDir(ctx context.Context) (string, error) {
 	dir, prefix, _ := strings.Cut(out, "\n")
 	if strings.TrimSpace(prefix) != "" {
 		return "", errors.New("the hivestash-db is not the top of a Git repository")
+	}
+	return dir, nil
+}
+
+// writableGitDir is gitDir, if this writer's lock still is the one in there. It is not if somebody
+// replaced .git, for example from a backup, and then another writer may be at work.
+func (r hivestashDBWriterImpl) writableGitDir(ctx context.Context) (string, error) {
+	dir, err := r.gitDir(ctx)
+	if err != nil {
+		return "", err
+	}
+	mine, err := r.lock.Stat()
+	if err != nil {
+		return "", err
+	}
+	if now, err := os.Stat(filepath.Join(dir, writerLockName)); err != nil || !os.SameFile(mine, now) {
+		return "", fmt.Errorf("%s was replaced while the committer was running; restart the committer", filepath.Join(dir, writerLockName))
 	}
 	return dir, nil
 }
@@ -126,7 +154,7 @@ func (r hivestashDBWriterImpl) waiting(i int, c change) string {
 
 // commit commits exactly these files and puts them in place. Without an error, both are done.
 func (r hivestashDBWriterImpl) commit(ctx context.Context, message string, files ...newFile) error {
-	dir, err := r.gitDir(ctx)
+	dir, err := r.writableGitDir(ctx)
 	if err != nil {
 		return err
 	}
@@ -370,7 +398,7 @@ func (r hivestashDBWriterImpl) place(waiting string, c change) error {
 }
 
 func (r hivestashDBWriterImpl) Recover(ctx context.Context) error {
-	dir, err := r.gitDir(ctx)
+	dir, err := r.writableGitDir(ctx)
 	if err != nil {
 		return err
 	}

@@ -137,9 +137,8 @@ func NewRouter(c Config) (http.Handler, error) {
 	return middleware.Logged(mux), nil
 }
 
-// NewCommitterRouter builds the committer's handler for the clone in dir.
-func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
-	notes := repository.NewHivestashDBWriter(dir)
+// NewCommitterRouter builds the committer's handler for an open hivestash-db.
+func NewCommitterRouter(notes repository.HivestashDBWriter, push bool, alertURL string) http.Handler {
 	// Finish what a crash cut off. If that fails now, the next save tries again before writing.
 	if err := notes.Recover(context.Background()); err != nil {
 		log.Print(err)

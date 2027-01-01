@@ -50,6 +50,9 @@ controls the `serve` container can mark pages verified.
 
 - Public mode is not ready: a stranger can lock sign-in or fill registration slots, and the
   second login factor is not built. Rate limiting is one shared bucket.
+- Only one committer runs per database; a second one refuses to start. If Git says that
+  `.git/index.lock` exists, restart the committer first: it finishes or undoes what it left behind.
+  Delete the file by hand only if it does not say `hivestash` and no other Git command is running.
 - The committer does not pull before writing, so do not push to hivestash-db from elsewhere.
 - Encrypted push from the container needs a deploy key and the GPG key mounted, and a network.
   It is off (`HIVESTASH_PUSH` unset).

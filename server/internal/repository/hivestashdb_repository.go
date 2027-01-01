@@ -6,11 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/william-dwe/hivestash/server/internal/entity"
 	"github.com/william-dwe/hivestash/server/internal/vault"
@@ -46,7 +48,8 @@ func (r hivestashDBReaderImpl) OwnRules() (string, error) {
 	return string(b), err
 }
 
-// HivestashDBWriter writes into a hivestash-db. It does not lock; its caller does.
+// HivestashDBWriter writes into a hivestash-db. Only one is open per database at a time; its
+// calls must not overlap.
 type HivestashDBWriter interface {
 	MaxBytes() (int64, error)
 	// Recover finishes or undoes a change that was cut off. Call it before the others.
@@ -65,12 +68,44 @@ type HivestashDBWriter interface {
 	// longer has the version given. The page changes once committed.
 	Rewrite(ctx context.Context, path, version, text, message string) error
 	Push(ctx context.Context) error
+	// Close lets another writer open the database.
+	Close() error
 }
 
-type hivestashDBWriterImpl struct{ dir string }
+type hivestashDBWriterImpl struct {
+	dir  string
+	lock *os.File // held from OpenHivestashDBWriter to Close
+}
 
-// NewHivestashDBWriter writes to the Git clone in dir.
-func NewHivestashDBWriter(dir string) HivestashDBWriter { return hivestashDBWriterImpl{dir} }
+// OpenHivestashDBWriter opens the Git clone in dir for writing. It fails, and changes nothing,
+// if another writer has it open. The system ends the lock with the process, so it never goes stale.
+func OpenHivestashDBWriter(ctx context.Context, dir string) (HivestashDBWriter, error) {
+	r := hivestashDBWriterImpl{dir: dir}
+	gitDir, err := r.gitDir(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Reading is enough to lock it, whoever made the file. It is never removed.
+	f, err := os.OpenFile(filepath.Join(gitDir, writerLockName), os.O_RDONLY|os.O_CREATE, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	for until := time.Now().Add(writerLockWait); ; time.Sleep(50 * time.Millisecond) {
+		ok, err := tryLock(f)
+		if ok {
+			r.lock = f
+			return r, nil
+		}
+		if err == nil && time.Now().After(until) {
+			err = errors.New("another committer is running on this database, and only one may")
+		}
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("%s: %w", f.Name(), err), f.Close())
+		}
+	}
+}
+
+func (r hivestashDBWriterImpl) Close() error { return r.lock.Close() }
 
 func (r hivestashDBWriterImpl) MaxBytes() (int64, error) { return maxBytes(r.dir) }
 

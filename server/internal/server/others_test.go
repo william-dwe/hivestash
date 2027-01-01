@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/william-dwe/hivestash/server/internal/server"
 )
 
 // before makes the committer's n-th git command wait until do has run.
@@ -38,7 +36,7 @@ const person = "git -c user.name=p -c user.email=p@example.invalid "
 func eachMoment(t *testing.T, route, do string, test func(t *testing.T, db string, code int, out string)) {
 	for n := 1; ; n++ {
 		db := savingDB(t)
-		h := server.NewCommitterRouter(db, false, "")
+		h := committer(t, db)
 		in := note("k")
 		if route == "/verify" {
 			in = verdict(t, db)
@@ -90,7 +88,7 @@ func TestSomebodyCommitsDuringASave(t *testing.T) {
 				if code == 200 {
 					saved(t, db, id)
 				}
-				code, again := post(server.NewCommitterRouter(db, false, ""), "/capture", note("k"))
+				code, again := post(committer(t, db), "/capture", note("k"))
 				if code != 200 || id != "" && strings.HasPrefix(id, "01") && again != id {
 					t.Fatal("retry:", code, again, id)
 				}
@@ -132,7 +130,7 @@ func TestKilledAtAnyMoment(t *testing.T) {
 					}
 					return
 				}
-				h := server.NewCommitterRouter(db, false, "")
+				h := committer(t, db)
 				if route == "/verify" {
 					if code, out := post(h, route, verdict(t, db)); code != 200 || !strings.Contains(read(t, db, lampPage), "An edit that is not committed.") {
 						t.Error(n, code, out)
@@ -158,7 +156,7 @@ func TestOnlyMetadataCommitted(t *testing.T) {
 	put(t, db, "inbox/HALF.md.meta.json", `{"source":"chat","author":"tester","date":"2030-01-02","sensitivity":"normal","request_key":"k"}`)
 	git(t, db, "add", "inbox/HALF.md.meta.json")
 	git(t, db, "-c", "user.name=p", "-c", "user.email=p@example.invalid", "commit", "-q", "-m", "half a note")
-	code, id := post(server.NewCommitterRouter(db, false, ""), "/capture", note("k"))
+	code, id := post(committer(t, db), "/capture", note("k"))
 	if code != 200 || inHead(db, "inbox/"+id+".md") != "the made-up comet" {
 		t.Error("told saved without a text:", code, id)
 	}
@@ -168,7 +166,7 @@ func TestFilesThatCannotBePutInPlace(t *testing.T) {
 	t.Run("no inbox", func(t *testing.T) {
 		db := savingDB(t)
 		os.RemoveAll(filepath.Join(db, "inbox"))
-		code, id := post(server.NewCommitterRouter(db, false, ""), "/capture", note("k"))
+		code, id := post(committer(t, db), "/capture", note("k"))
 		if code != 200 {
 			t.Fatal(code, id)
 		}
@@ -181,7 +179,7 @@ func TestFilesThatCannotBePutInPlace(t *testing.T) {
 		if err := os.WriteFile(hook, []byte("#!/bin/sh\n[ \"$1\" = committed ] && rm -rf "+db+"/inbox && touch "+db+"/inbox\nexit 0\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		h := server.NewCommitterRouter(db, false, "")
+		h := committer(t, db)
 		if code, out := post(h, "/capture", note("k")); code != 500 {
 			t.Error("told saved, but not in place:", code, out)
 		}
@@ -204,7 +202,7 @@ func TestFilesThatCannotBePutInPlace(t *testing.T) {
 		dir := filepath.Join(db, "wiki/projects")
 		os.Chmod(dir, 0o500)
 		defer os.Chmod(dir, 0o700)
-		h, start := server.NewCommitterRouter(db, false, ""), commits(t, db)
+		h, start := committer(t, db), commits(t, db)
 		if code, _ := post(h, "/verify", verdict(t, db)); code != 500 || commits(t, db) != start {
 			t.Error("verdict:", code, commits(t, db)-start, "commits")
 		}
@@ -230,7 +228,7 @@ func TestVerdictOnAConflictedPage(t *testing.T) {
 	if !strings.Contains(page, "<<<<<<<") {
 		t.Fatal("no conflict:", page)
 	}
-	if code, out := post(server.NewCommitterRouter(db, false, ""), "/verify", verdict(t, db)); code == 200 || commits(t, db) != start {
+	if code, out := post(committer(t, db), "/verify", verdict(t, db)); code == 200 || commits(t, db) != start {
 		t.Error("verified a page with conflicts:", code, out)
 	}
 	if read(t, db, lampPage) != page || !strings.Contains(git(t, db, "status", "--porcelain"), "UU "+lampPage) {
