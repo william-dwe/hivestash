@@ -2,6 +2,7 @@ package server
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -11,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/william-dwe/hivestash/server/internal/repository"
 )
 
 func env(name, fallback string) string { return cmp.Or(os.Getenv(name), fallback) }
@@ -37,9 +40,10 @@ func Serve() error {
 		public := mode == "PUBLIC"
 		router, err := NewRouter(Config{
 			BaseURL: url, Public: public, PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
-			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"),
-			Database: filepath.Join(state, strings.ToLower(mode)+".db"),
-			Tools:    Tools(db, socket, os.Getenv("HIVESTASH_ALERT_URL")),
+			Password:  os.Getenv("HIVESTASH_OWNER_PASSWORD"),
+			Database:  filepath.Join(state, strings.ToLower(mode)+".db"),
+			Tools:     Tools(db, socket, os.Getenv("HIVESTASH_ALERT_URL")),
+			NoteLimit: repository.NewHivestashDBReader(db).MaxBytes,
 		})
 		if err != nil {
 			return fmt.Errorf("%s address: %w", strings.ToLower(mode), err)
@@ -74,9 +78,21 @@ func Serve() error {
 	return <-fail
 }
 
-// Commit runs the only writer of the hivestash-db.
+// Commit runs the only writer of the hivestash-db. It refuses to start beside another one.
 func Commit() error {
 	socket := env("HIVESTASH_SOCKET", "/run/hivestash/committer.sock")
+	// First of all: until the database is ours, nothing may be changed, the socket included.
+	notes, err := repository.OpenHivestashDBWriter(context.Background(), env("HIVESTASH_DB", "/data"))
+	if err != nil {
+		return fmt.Errorf("committer: %w", err)
+	}
+	defer notes.Close()
+	if c, err := net.Dial("unix", socket); err == nil {
+		c.Close()
+		return fmt.Errorf("committer: another one, for another database, is listening on %s", socket)
+	}
+	// This recovers what an earlier one left unfinished, before any request can arrive.
+	router := NewCommitterRouter(notes, os.Getenv("HIVESTASH_PUSH") == "1", os.Getenv("HIVESTASH_ALERT_URL"))
 	if err := os.Remove(socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -88,6 +104,5 @@ func Commit() error {
 		return err
 	}
 	log.Printf("committer on %s", socket)
-	return HTTP(NewCommitterRouter(env("HIVESTASH_DB", "/data"), os.Getenv("HIVESTASH_PUSH") == "1",
-		os.Getenv("HIVESTASH_ALERT_URL"))).Serve(l)
+	return HTTP(router).Serve(l)
 }
