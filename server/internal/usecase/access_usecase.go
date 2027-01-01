@@ -13,9 +13,10 @@ import (
 
 const maxClients = 100
 
-// Permissions are what the owner picks from when approving an agent.
+// Permissions are what the owner picks from when approving an agent. "read" is read-only
+// and "capture" is read and write.
 func Permissions() []string {
-	return []string{entity.ScopeSave, entity.ScopeCapture, entity.ScopeMaintain}
+	return []string{entity.ScopeRead, entity.ScopeSave, entity.ScopeCapture, entity.ScopeMaintain}
 }
 
 // ClientStore is the part of the sign-in records that registration needs.

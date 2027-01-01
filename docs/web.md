@@ -8,6 +8,11 @@ It talks to `serve` over the Compose network (`HIVESTASH_PANEL_ADDR`, never publ
 owner password signs in; a session lasts 12 hours, and five wrong passwords block sign-in for
 15 minutes.
 
+A key can be read-only (`read`) or read and write (`capture`). The panel API takes either in
+`POST /keys` and `POST /permission`, and a change applies from the key's next request. The
+screens do not offer `read` yet: until they do, do not use the permission list on a read-only
+key, which the web app shows as `save`.
+
 Route one hostname like this: `/mcp`, `/authorize`, `/token`, `/revoke`, `/register` and
 `/.well-known/*` to port 8795, everything else to port 3300.
 
