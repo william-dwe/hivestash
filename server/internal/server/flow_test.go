@@ -126,7 +126,7 @@ func TestSaveRecallAndHiding(t *testing.T) {
 		}
 	}
 
-	page := "---\nid: " + secret + "X\ntitle: Ledger\nsensitivity: sensitive\ndomain: projects\n---\nlighthouse money\n"
+	page := "---\nid: " + secret + "X\ntitle: Ledger\naliases: [Cash Book]\nsensitivity: sensitive\ndomain: projects\n---\nlighthouse money\n"
 	write := func(name, text string) {
 		if err := os.WriteFile(filepath.Join(db, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
@@ -146,6 +146,14 @@ func TestSaveRecallAndHiding(t *testing.T) {
 	}
 	if out, ok := call(t, base, reader, "read_page", map[string]any{"page": "Open"}); !ok || strings.Contains(out, "Ledger") {
 		t.Error("link leak:", out)
+	}
+	// Every form of link the validator accepts.
+	for _, link := range []string{"[[Ledger]]", "[[ledger]]", "[[ Ledger ]]", "[[Cash Book]]", "[[cash book|label]]", "[[Ledger#Part]]",
+		"[[Cash Book#Part|label]]", "[[Cash Book|two\nlines]]", "[[" + secret + "X]]", "[[" + secret + "X#Part|label]]", "**[[Cash Book]]**"} {
+		write("wiki/projects/links.md", "---\nid: links\ntitle: Links\nsensitivity: normal\n---\nbefore "+link+" after\n")
+		if out, ok := call(t, base, reader, "read_page", map[string]any{"page": "Links"}); !ok || !strings.Contains(strings.ReplaceAll(out, "*", ""), "before [[hidden]] after") {
+			t.Errorf("link %q is not masked: %s", link, out)
+		}
 	}
 	if out, ok := call(t, base, reader, "read_page", map[string]any{"page": "Open", "section": "Part"}); !ok || !strings.Contains(out, "detail") || strings.Contains(out, "See ") {
 		t.Error("section:", out)

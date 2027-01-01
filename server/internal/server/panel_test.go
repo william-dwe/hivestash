@@ -18,7 +18,7 @@ func TestPanelNeedsTheOwner(t *testing.T) {
 	if err := templates.Init(db, []string{"projects"}); err != nil {
 		t.Fatal(err)
 	}
-	page := "---\nid: ledger\ntitle: Ledger\nsensitivity: sensitive\ndomain: projects\n---\nlighthouse money\n"
+	page := "---\nid: ledger\ntitle: Ledger\naliases: [Cash Book]\nsensitivity: sensitive\ndomain: projects\n---\nlighthouse money\n"
 	if err := os.WriteFile(filepath.Join(db, "wiki/projects/ledger.md"), []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -49,6 +49,9 @@ func TestPanelNeedsTheOwner(t *testing.T) {
 	}
 	if code, out := do("GET", "/pages?kind=wiki&q=lighthouse", in.Session, ""); code != 200 || !strings.Contains(out, "Ledger") {
 		t.Error("search:", code, out)
+	}
+	if code, out := do("GET", "/pages?kind=wiki", in.Session, ""); code != 200 || !strings.Contains(out, `"aliases":["Cash Book"]`) {
+		t.Error("aliases, which links may use:", code, out)
 	}
 	if code, out := do("GET", "/page?id=ledger", in.Session, ""); code != 200 || !strings.Contains(out, "lighthouse money") {
 		t.Error("read:", code, out)
