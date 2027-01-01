@@ -8,10 +8,10 @@ type Find = (name: string) => string | undefined; // page name -> id
 const anchor = (heading: string) => "section-" + heading.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replaceAll(" ", "-");
 
 // The forms of [[name#section|label]] are those the validator accepts (server/internal/vault/validate.go),
-// with a limit on length so that a hostile note cannot make this slow.
+// with a limit on length and no "[" in the name so that a hostile note cannot make this slow.
 // A table is shown as it was typed, apart from its links.
 function inline(text: string, find: Find, table = false): React.ReactNode[] {
-  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[\[[^\]|#]{1,200}(?:#[^\]|]{0,200})?(?:\|[^\]]{0,200})?\]\]|\[src:[0-9a-f]+\])/).map((part, i) => {
+  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[\[[^[\]|#]{1,200}(?:#[^[\]|]{0,200})?(?:\|[^[\]]{0,200})?\]\]|\[src:[0-9a-f]+\])/).map((part, i) => {
     if (i % 2 === 0 || (table && !/^(\[\[|\*\*)/.test(part))) return part;
     if (part.startsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
     if (table && part.startsWith("**")) return ["**", ...inline(part.slice(2, -2), find, true), "**"];
