@@ -18,6 +18,8 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 	if err := templates.Init(db, []string{"projects"}); err != nil {
 		t.Fatal(err)
 	}
+	const limit = 1 << 20
+	put(t, db, "config", `{"domains":["projects"],"max_attachment_bytes":1048576}`)
 	git(t, db, "init", "-q")
 	socket := filepath.Join(t.TempDir(), "c.sock")
 	l, err := net.Listen("unix", socket)
@@ -42,12 +44,12 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 	save := func(text string) (string, bool) {
 		return call(t, srv.URL, saver, "capture", map[string]any{"text": text, "source": "chat"})
 	}
-	const limit = 5 << 20 // what init writes
-	// The client sends "<" as six bytes, the most JSON can take.
+	// The client sends "<" as six bytes, the most JSON can take. That is over the library's own
+	// limit of 4 MiB.
 	if out, ok := save(strings.Repeat("<", limit)); !ok {
 		t.Error("a note of exactly the limit:", out)
 	}
-	if out, ok := save(strings.Repeat("x", limit+1)); ok || !strings.Contains(out, "at most 5242880") {
+	if out, ok := save(strings.Repeat("x", limit+1)); ok || !strings.Contains(out, "at most 1048576") {
 		t.Error("one byte more:", ok, out)
 	}
 	res, err := (&http.Client{Transport: bearer(saver["access_token"].(string))}).Post(srv.URL+"/mcp", "application/json",
@@ -58,7 +60,7 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 	defer res.Body.Close()
 	b := make([]byte, 200)
 	n, _ := res.Body.Read(b)
-	if res.StatusCode != 413 || !strings.Contains(string(b[:n]), "at most 5242880") {
+	if res.StatusCode != 413 || !strings.Contains(string(b[:n]), "at most 1048576") {
 		t.Error("a huge request:", res.StatusCode, string(b[:n]))
 	}
 	// The owner lowers the limit; nothing is restarted.
