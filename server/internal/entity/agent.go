@@ -42,6 +42,29 @@ func (a Agent) CanRead() bool { return a.has(ScopeRead, ScopeCapture, ScopeMaint
 // CanSeeSensitive reports whether the owner let this agent see sensitive content.
 func (a Agent) CanSeeSensitive() bool { return a.has(ScopeSensitive) }
 
+// Widest returns the scopes that stand for all of held together: the one permission that
+// covers whatever any of them can do, and sensitive if any of them has it.
+func Widest(held ...[]string) []string {
+	all := Agent{Scopes: slices.Concat(held...)}
+	var scopes []string
+	switch {
+	case all.has(ScopeMaintain):
+		scopes = []string{ScopeMaintain}
+	case all.CanSave() && all.CanRead():
+		scopes = []string{ScopeCapture}
+	case all.CanSave():
+		scopes = []string{ScopeSave}
+	case all.CanRead():
+		scopes = []string{ScopeRead}
+	}
+	for _, s := range []string{ScopeSensitive, ScopeOffline} {
+		if all.has(s) {
+			scopes = append(scopes, s)
+		}
+	}
+	return scopes
+}
+
 // Author is how the agent is recorded on a note.
 func (a Agent) Author() string {
 	if a.Name == "" {

@@ -8,6 +8,11 @@ It talks to `serve` over the Compose network (`HIVESTASH_PANEL_ADDR`, never publ
 owner password signs in; a session lasts 12 hours, and five wrong passwords block sign-in for
 15 minutes.
 
+A signed-in app has one line, even if it was approved several times, such as on two devices. The
+line shows the widest access among the sign-ins that still work: adding notes, reading and seeing
+sensitive notes, each counted on its own. Approving an app again does not end its earlier
+sign-ins, so to give it less, revoke it and connect it again.
+
 A key or a signed-in app is "Read only" (`read`: searches and reads notes) or "Read and write"
 (`capture`: also adds notes), and either can include sensitive notes. The consent page on
 `/authorize` and the screens here offer these two. A key's permission can be changed in the
