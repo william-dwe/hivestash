@@ -8,6 +8,11 @@ It talks to `serve` over the Compose network (`HIVESTASH_PANEL_ADDR`, never publ
 owner password signs in; a session lasts 12 hours, and five wrong passwords block sign-in for
 15 minutes.
 
+A signed-in app has one line, even if it was approved several times, such as on two devices. The
+line shows the widest access among the sign-ins that still work: adding notes, reading and seeing
+sensitive notes, each counted on its own. Approving an app again does not end its earlier
+sign-ins, so to give it less, revoke it and connect it again.
+
 A key can be read-only (`read`) or read and write (`capture`). The panel API takes either in
 `POST /keys` and `POST /permission`, and a change applies from the key's next request. The
 screens do not offer `read` yet: until they do, do not use the permission list on a read-only

@@ -90,9 +90,14 @@ func OpenSessionRepository(path string) (*SessionRepository, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query("SELECT op, data FROM ops ORDER BY n")
+	return j, j.replay()
+}
+
+// replay loads the records into the memory store.
+func (j *SessionRepository) replay() error {
+	rows, err := j.db.Query("SELECT op, data FROM ops ORDER BY n")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
 	ctx := context.Background()
@@ -100,10 +105,10 @@ func OpenSessionRepository(path string) (*SessionRepository, error) {
 		var op, data string
 		var s stored
 		if err := rows.Scan(&op, &data); err != nil {
-			return nil, err
+			return err
 		}
 		if err := json.Unmarshal([]byte(data), &s); err != nil {
-			return nil, err
+			return err
 		}
 		switch op {
 		case "client":
@@ -127,10 +132,10 @@ func OpenSessionRepository(path string) (*SessionRepository, error) {
 			err = fmt.Errorf("unknown sign-in record %q", op)
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return j, rows.Err()
+	return rows.Err()
 }
 
 func (j *SessionRepository) write(op string, s stored) error {
@@ -267,7 +272,41 @@ func openExisting(path string) (*sql.DB, error) {
 	return sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
 }
 
-// Agents lists the clients that hold a sign-in recorded in the database at path.
+// live returns the grant behind every token that still works: the server's own lookups,
+// which know what was revoked or spent, and then the token's end.
+func (j *SessionRepository) live() ([]oauth2.Requester, error) {
+	var live []oauth2.Requester
+	now := time.Now()
+	add := func(kind oauth2.TokenType, req oauth2.Requester, err error) error {
+		if errors.Is(err, oauth2.ErrNotFound) || errors.Is(err, oauth2.ErrInactiveToken) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if end := req.GetSession().GetExpiresAt(kind); end.IsZero() || end.After(now) {
+			live = append(live, req)
+		}
+		return nil
+	}
+	ctx := context.Background()
+	for sig := range j.AccessTokens {
+		req, err := j.GetAccessTokenSession(ctx, sig, nil)
+		if err := add(oauth2.AccessToken, req, err); err != nil {
+			return nil, err
+		}
+	}
+	for sig := range j.RefreshTokens {
+		req, err := j.GetRefreshTokenSession(ctx, sig, nil)
+		if err := add(oauth2.RefreshToken, req, err); err != nil {
+			return nil, err
+		}
+	}
+	return live, nil
+}
+
+// Agents lists the clients that hold a sign-in recorded in the database at path. A client
+// may be signed in several times, so each line shows the widest of what is still live.
 func Agents(path string) ([]entity.Agent, error) {
 	db, err := openExisting(path)
 	if err != nil {
@@ -302,6 +341,29 @@ func Agents(path string) ([]entity.Agent, error) {
 		return nil, err
 	}
 	rows.Close()
+	j := &SessionRepository{MemoryStore: storage.NewMemoryStore(), db: db, names: map[string]string{}}
+	if err := j.replay(); err != nil {
+		return nil, err
+	}
+	live, err := j.live()
+	if err != nil {
+		return nil, err
+	}
+	held := map[string][][]string{}
+	for _, req := range live {
+		id := req.GetClient().GetID()
+		held[id] = append(held[id], req.GetGrantedScopes())
+		// A client that cannot renew has an access token and no refresh record.
+		if _, ok := found[id]; !ok {
+			found[id] = entity.Agent{ClientID: id, Name: names[id], Since: req.GetRequestedAt()}
+		}
+	}
+	// With nothing live, the line keeps what the latest sign-in was granted.
+	for id, scopes := range held {
+		a := found[id]
+		a.Scopes = entity.Widest(scopes...)
+		found[id] = a
+	}
 	made, err := keys(db)
 	if err != nil {
 		return nil, err
