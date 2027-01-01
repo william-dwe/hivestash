@@ -8,10 +8,11 @@ It talks to `serve` over the Compose network (`HIVESTASH_PANEL_ADDR`, never publ
 owner password signs in; a session lasts 12 hours, and five wrong passwords block sign-in for
 15 minutes.
 
-A key can be read-only (`read`) or read and write (`capture`). The panel API takes either in
-`POST /keys` and `POST /permission`, and a change applies from the key's next request. The
-screens do not offer `read` yet: until they do, do not use the permission list on a read-only
-key, which the web app shows as `save`.
+A key or a signed-in app is "Read only" (`read`: searches and reads notes) or "Read and write"
+(`capture`: also adds notes), and either can include sensitive notes. The consent page on
+`/authorize` and the screens here offer these two. A key's permission can be changed in the
+list of keys, from its next request. The server still accepts `save` (adds notes only) and
+`maintain` (the same as `capture` for now); a key that has `save` shows as "Only add notes".
 
 Route one hostname like this: `/mcp`, `/authorize`, `/token`, `/revoke`, `/register` and
 `/.well-known/*` to port 8795, everything else to port 3300.
