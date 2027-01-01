@@ -220,8 +220,11 @@ Whoever sets up Hivestash chooses how it can be reached. Access mode is separate
 
 Scopes:
 
+- `read` is read-only: it can get the rules, search and read, and cannot add notes.
 - `save` can only add notes and cannot read anything.
-- `capture` includes `save` and `read`. `maintain` includes all of them.
+- `capture` is read and write: it includes `save` and `read`. `maintain` includes all of them.
+- A connection or key holds one of these. An unknown one is refused.
+- Renewing a sign-in never adds to it. The owner can change a key between them, from its next request on. To change a signed-in app, revoke it and connect it again.
 - Seeing sensitive pages is a separate permission, off by default.
 
 There are no tools for approving, verifying, publishing or deleting. I do those in the admin panel.

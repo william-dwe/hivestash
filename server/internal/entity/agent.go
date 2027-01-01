@@ -8,6 +8,7 @@ import (
 
 // Scopes a connection can hold.
 const (
+	ScopeRead      = "read"
 	ScopeSave      = "save"
 	ScopeCapture   = "capture"
 	ScopeMaintain  = "maintain"
@@ -36,7 +37,7 @@ func (a Agent) has(scopes ...string) bool {
 func (a Agent) CanSave() bool { return a.has(ScopeSave, ScopeCapture, ScopeMaintain) }
 
 // CanRead reports whether the agent may search and read.
-func (a Agent) CanRead() bool { return a.has(ScopeCapture, ScopeMaintain) }
+func (a Agent) CanRead() bool { return a.has(ScopeRead, ScopeCapture, ScopeMaintain) }
 
 // CanSeeSensitive reports whether the owner let this agent see sensitive content.
 func (a Agent) CanSeeSensitive() bool { return a.has(ScopeSensitive) }
