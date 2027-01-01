@@ -7,9 +7,9 @@ import Select from "@/app/component/ui/select";
 // The words the owner picks from. "save" is offered only to a key that already has it.
 const choices = {
   read: "Read only",
-  "read+sensitive": "Read only + sensitive notes",
+  "read+sensitive": "Read only + sensitive",
   capture: "Read and write",
-  "capture+sensitive": "Read and write + sensitive notes",
+  "capture+sensitive": "Read and write + sensitive",
   save: "Only add notes",
 };
 
