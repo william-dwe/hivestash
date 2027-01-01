@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"strings"
 
 	_ "modernc.org/sqlite"
@@ -11,7 +12,8 @@ import (
 )
 
 // SearchIndexRepository finds the best matches for some words among the docs given. The
-// usecase has already removed what may not be seen.
+// usecase has already removed what may not be seen. A document whose full id is the query
+// comes first; most kinds of document do not say their id in their text.
 type SearchIndexRepository interface {
 	Search(ctx context.Context, docs []entity.Document, query string) ([]entity.Hit, error)
 }
@@ -72,5 +74,27 @@ func (searchIndexRepositoryImpl) Search(ctx context.Context, docs []entity.Docum
 		}
 		hits = append(hits, entity.Hit{Document: docs[i], Snippet: snippet})
 	}
-	return hits, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return byID(docs, strings.TrimSpace(query), hits), nil
+}
+
+// byID puts the document with this id ahead of those that only mention it.
+func byID(docs []entity.Document, id string, hits []entity.Hit) []entity.Hit {
+	d := slices.IndexFunc(docs, func(d entity.Document) bool { return strings.EqualFold(d.ID, id) })
+	if d < 0 {
+		return hits
+	}
+	found := entity.Hit{Document: docs[d]}
+	if h := slices.IndexFunc(hits, func(h entity.Hit) bool { return h.Document.Path == found.Document.Path }); h >= 0 {
+		found = hits[h]
+		hits = slices.Delete(hits, h, h+1)
+	} else {
+		_, text := split(found.Document.Text)
+		words := strings.Fields(text)
+		found.Snippet = strings.Join(words[:min(len(words), 24)], " ")
+	}
+	hits = slices.Insert(hits, 0, found)
+	return hits[:min(len(hits), 20)]
 }
