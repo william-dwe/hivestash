@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/william-dwe/hivestash/server/internal/usecase"
 )
 
 func env(name, fallback string) string { return cmp.Or(os.Getenv(name), fallback) }
@@ -29,18 +31,28 @@ func Serve() error {
 	socket := env("HIVESTASH_SOCKET", "/run/hivestash/committer.sock")
 	fail := make(chan error)
 	started := 0
+	panelAddr := os.Getenv("HIVESTASH_PANEL_ADDR")
+	// One session store, so that the dashboard's sign-in counts on the private address.
+	var dashboard usecase.SessionUsecase
+	if panelAddr != "" {
+		dashboard = usecase.NewSessionUsecase(usecase.SessionLife)
+	}
 	for _, mode := range []string{"PRIVATE", "PUBLIC"} {
 		url := os.Getenv("HIVESTASH_" + mode + "_URL")
 		if url == "" {
 			continue
 		}
 		public := mode == "PUBLIC"
-		router, err := NewRouter(Config{
+		config := Config{
 			BaseURL: url, Public: public, PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
 			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"),
 			Database: filepath.Join(state, strings.ToLower(mode)+".db"),
 			Tools:    Tools(db, socket, os.Getenv("HIVESTASH_ALERT_URL")),
-		})
+		}
+		if !public {
+			config.Dashboard = dashboard
+		}
+		router, err := NewRouter(config)
 		if err != nil {
 			return fmt.Errorf("%s address: %w", strings.ToLower(mode), err)
 		}
@@ -57,14 +69,14 @@ func Serve() error {
 		return errors.New("set HIVESTASH_PRIVATE_URL, HIVESTASH_PUBLIC_URL or both")
 	}
 	// The panel API is for the web container only. Never publish this port.
-	if addr := os.Getenv("HIVESTASH_PANEL_ADDR"); addr != "" {
+	if panelAddr != "" {
 		router, err := NewAdminPanelRouter(AdminPanelConfig{Dir: db, Database: filepath.Join(state, "private.db"),
 			Password: os.Getenv("HIVESTASH_OWNER_PASSWORD"), PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
-			URL: os.Getenv("HIVESTASH_PRIVATE_URL"), Socket: socket})
+			URL: os.Getenv("HIVESTASH_PRIVATE_URL"), Socket: socket, Sessions: dashboard})
 		if err != nil {
 			return fmt.Errorf("panel: %w", err)
 		}
-		l, err := net.Listen("tcp", addr)
+		l, err := net.Listen("tcp", panelAddr)
 		if err != nil {
 			return err
 		}

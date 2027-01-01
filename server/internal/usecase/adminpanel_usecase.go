@@ -3,11 +3,8 @@ package usecase
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
 	"slices"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/william-dwe/hivestash/server/internal/client"
 	"github.com/william-dwe/hivestash/server/internal/entity"
@@ -15,8 +12,6 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/repository"
 	"github.com/william-dwe/hivestash/server/internal/vault"
 )
-
-const sessionLife = 12 * time.Hour
 
 // AdminPanelUsecase is the owner's view. It can read everything, sensitive pages included.
 // Its one change to the knowledge base is verifying a page, which the committer writes.
@@ -42,9 +37,7 @@ type adminPanelUsecaseImpl struct {
 	search    repository.SearchIndexRepository
 	agents    repository.AgentRepository
 	committer client.CommitterClient
-
-	mu       sync.Mutex
-	sessions map[string]time.Time // expiry
+	sessions  SessionUsecase
 }
 
 // AdminPanelUsecaseConfig wires a AdminPanelUsecase.
@@ -54,43 +47,29 @@ type AdminPanelUsecaseConfig struct {
 	SearchIndexRepository repository.SearchIndexRepository
 	AgentRepository       repository.AgentRepository
 	CommitterClient       client.CommitterClient
+	// Sessions is shared with the sign-in address. Nil keeps them to the panel.
+	Sessions SessionUsecase
 }
 
-// NewAdminPanelUsecase returns the usecase. Sessions live in memory, so a restart signs
-// the owner out.
+// NewAdminPanelUsecase returns the usecase.
 func NewAdminPanelUsecase(c AdminPanelUsecaseConfig) AdminPanelUsecase {
+	if c.Sessions == nil {
+		c.Sessions = NewSessionUsecase(SessionLife)
+	}
 	return &adminPanelUsecaseImpl{owner: c.OwnerUsecase, knowledge: c.HivestashDBReader, search: c.SearchIndexRepository,
-		agents: c.AgentRepository, committer: c.CommitterClient, sessions: map[string]time.Time{}}
+		agents: c.AgentRepository, committer: c.CommitterClient, sessions: c.Sessions}
 }
 
 func (u *adminPanelUsecaseImpl) Login(password string) (string, error) {
 	if err := u.owner.Check(password); err != nil {
 		return "", err
 	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	now := time.Now()
-	for s, until := range u.sessions {
-		if now.After(until) {
-			delete(u.sessions, s)
-		}
-	}
-	session := rand.Text()
-	u.sessions[session] = now.Add(sessionLife)
-	return session, nil
+	return u.sessions.Start(), nil
 }
 
-func (u *adminPanelUsecaseImpl) Logout(session string) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	delete(u.sessions, session)
-}
+func (u *adminPanelUsecaseImpl) Logout(session string) { u.sessions.End(session) }
 
-func (u *adminPanelUsecaseImpl) SignedIn(session string) bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return time.Now().Before(u.sessions[session])
-}
+func (u *adminPanelUsecaseImpl) SignedIn(session string) bool { return u.sessions.SignedIn(session) }
 
 // docs returns one kind of document. "raw" holds the originals and the notes still in the
 // inbox; those are titled by their first line, since their file names say nothing.
