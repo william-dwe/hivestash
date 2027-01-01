@@ -173,7 +173,7 @@ a { color: var(--accent); }
 .subnav { display: flex; flex-direction: column; gap: 2px; padding-left: 1.4rem; }
 .subnav .nav { font-size: 12px; padding: .3rem .75rem; }
 .hint { margin-top: .6rem; }
-.key-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 0;
+.key-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .75rem 0;
   border-bottom: 1px solid var(--border-subtle); }
 .key-row:last-child { border-bottom: 0; }
 .key-row > strong, .key-row > div:first-child { min-width: 7rem; }
@@ -201,7 +201,7 @@ a { color: var(--accent); }
 /* Only Hivestash */
 .inline-form.end { margin-left: auto; justify-content: flex-end; }
 .card-head .inline-form input { width: 12rem; }
-.who { width: 8.5rem; overflow-wrap: anywhere; }
+.who { width: 7.5rem; overflow-wrap: anywhere; }
 .who strong { display: block; }
 .who .muted { font-size: 12px; }
 .row-buttons { display: flex; gap: .5rem; }
