@@ -2,7 +2,9 @@
 package server
 
 import (
+	"context"
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/william-dwe/hivestash/server/internal/client"
+	"github.com/william-dwe/hivestash/server/internal/entity"
 	"github.com/william-dwe/hivestash/server/internal/handler/adminpanel"
 	"github.com/william-dwe/hivestash/server/internal/handler/mcptool"
 	"github.com/william-dwe/hivestash/server/internal/handler/oauth"
@@ -34,6 +37,8 @@ type Config struct {
 
 	// Tools adds the knowledge base tools. Nil adds none.
 	Tools func(*mcp.Server)
+	// NoteLimit is the most bytes one note may hold. Nil leaves requests to the library's limit.
+	NoteLimit func() (int64, error)
 
 	// MetadataClient fetches client ID metadata documents. Nil means the guarded client,
 	// which refuses private and other special-use addresses. Tests replace it.
@@ -111,9 +116,18 @@ func NewRouter(c Config) (http.Handler, error) {
 	if c.Tools != nil {
 		c.Tools(tools)
 	}
-	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools },
-		// The localhost check would refuse requests from the HTTPS proxy; every request needs a token.
-		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true})
+	options := &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true}
+	if c.NoteLimit != nil {
+		options.MaxRequestBodyBytes = -1 // NoteSized limits it instead
+	}
+	// The localhost check would refuse requests from the HTTPS proxy; every request needs a token.
+	var mcpHandler http.Handler = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools }, options)
+	if c.NoteLimit != nil {
+		mcpHandler = middleware.NoteSized(mcpHandler, func() (int64, int64, error) {
+			note, err := c.NoteLimit()
+			return note, entity.RequestBytes(note), err
+		})
+	}
 	mux.Handle("/mcp", auth.RequireBearerToken(tokens.Verify, &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: c.BaseURL + "/.well-known/oauth-protected-resource/mcp",
 	})(mcpHandler))
@@ -123,10 +137,14 @@ func NewRouter(c Config) (http.Handler, error) {
 	return middleware.Logged(mux), nil
 }
 
-// NewCommitterRouter builds the committer's handler for the clone in dir.
-func NewCommitterRouter(dir string, push bool, alertURL string) http.Handler {
+// NewCommitterRouter builds the committer's handler for an open hivestash-db.
+func NewCommitterRouter(notes repository.HivestashDBWriter, push bool, alertURL string) http.Handler {
+	// Finish what a crash cut off. If that fails now, the next save tries again before writing.
+	if err := notes.Recover(context.Background()); err != nil {
+		log.Print(err)
+	}
 	h := socket.NewCommitHandler(usecase.NewCommitUsecase(usecase.CommitUsecaseConfig{
-		HivestashDBWriter: repository.NewHivestashDBWriter(dir),
+		HivestashDBWriter: notes,
 		AlertClient:       client.NewAlertClient(alertURL),
 		Push:              push,
 	}))

@@ -2,6 +2,7 @@
 package middleware
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"sync"
@@ -24,6 +25,23 @@ func Logged(next http.Handler) http.Handler {
 		rec := &recorder{w, 200}
 		next.ServeHTTP(rec, r)
 		log.Printf("%s %q %d %q", r.Method, r.URL.Path, rec.status, r.UserAgent())
+	})
+}
+
+// NoteSized refuses a request too large to hold an allowed note. Both limits are asked for each
+// time, since the owner can change the configuration.
+func NoteSized(next http.Handler, limits func() (note, request int64, err error)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		note, request, err := limits()
+		if err != nil { // saving will fail, but reading does not need the configuration
+			note, request = 1<<20, 4<<20
+		}
+		if r.ContentLength > request {
+			http.Error(w, fmt.Sprintf("the request is too large; a note holds at most %d bytes", note), http.StatusRequestEntityTooLarge)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, request) // for a request that does not state its length
+		next.ServeHTTP(w, r)
 	})
 }
 

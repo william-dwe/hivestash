@@ -58,6 +58,9 @@ func (h *DocumentHandler) Search(ctx context.Context, req *mcp.CallToolRequest, 
 		if d.Inbox {
 			kind = "UNPROCESSED note, not checked by anyone"
 		}
+		if d.Unreadable {
+			kind = "page with invalid settings"
+		}
 		fmt.Fprintf(&out, "%s | %s | %s\n%s\n\n", d.ID, d.Title, kind, quoted(hit.Snippet))
 	}
 	if out.Len() == 0 {
