@@ -17,13 +17,13 @@ type notes struct {
 	err   error
 }
 
-func (n *notes) MaxBytes() (int64, error)                              { return 100, nil }
-func (n *notes) Recover(context.Context) error                         { return nil }
-func (n *notes) Leftover(entity.Submission) (string, string)           { return "", "" }
-func (n *notes) Find(context.Context, string, string) (string, error)  { return n.found, nil }
-func (n *notes) Push(context.Context) error                            { return nil }
-func (n *notes) Docs() ([]entity.Document, error)                      { return nil, nil }
-func (n *notes) Rewrite(context.Context, string, string, string) error { return n.err }
+func (n *notes) MaxBytes() (int64, error)                                      { return 100, nil }
+func (n *notes) Recover(context.Context) error                                 { return nil }
+func (n *notes) Leftover(entity.Submission) (string, string)                   { return "", "" }
+func (n *notes) Find(context.Context, string, string) (string, error)          { return n.found, nil }
+func (n *notes) Push(context.Context) error                                    { return nil }
+func (n *notes) Docs() ([]entity.Document, error)                              { return nil, nil }
+func (n *notes) Rewrite(context.Context, string, string, string, string) error { return n.err }
 func (n *notes) Add(_ context.Context, _, _ string, sub entity.Submission) error {
 	n.added = append(n.added, sub)
 	return n.err

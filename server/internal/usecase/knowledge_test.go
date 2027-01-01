@@ -115,6 +115,54 @@ func TestUnreadablePageIsHidden(t *testing.T) {
 	}
 }
 
+// A sensitive page can parse and still not say its names in a way that can be trusted.
+func TestDoubtfulNamesAreHidden(t *testing.T) {
+	const head = "---\nid: 01MADEUPMADEUPMADEUPMADEUP\ntitle: Dull\nsensitivity: sensitive\n"
+	for name, c := range map[string]struct{ file, page, link string }{
+		"misspelled field":    {"f.md", head + "Aliases: [Cheese Ball]\n---\nx\n", "Cheese Ball"},
+		"singular field":      {"f.md", head + "alias: Cheese Ball\n---\nx\n", "Cheese Ball"},
+		"colon, not indented": {"f.md", head + "aliases:\n- Cheese: Ball\n---\nx\n", "Cheese: Ball"},
+		"colon, tab":          {"f.md", head + "aliases:\n\t- Cheese: Ball\n---\nx\n", "Cheese: Ball"},
+		"comma in quotes":     {"f.md", head + "aliases: [\"Cheese, Ball\"]\n---\nx\n", "Cheese, Ball"},
+		"comment after alias": {"f.md", head + "aliases:\n  - Cheese Ball # old\n---\nx\n", "Cheese Ball"},
+		"comment after title": {"f.md", strings.Replace(head, "Dull", "Cheese Ball # old", 1) + "---\nx\n", "Cheese Ball"},
+		"comment after quote": {"f.md", strings.Replace(head, "Dull", "\"Cheese Ball\" # old", 1) + "---\nx\n", "Cheese Ball"},
+		"escaped quote":       {"f.md", strings.Replace(head, "Dull", `"Cheese \"Ball\" x"`, 1) + "---\nx\n", `Cheese "Ball" x`},
+		"empty alias":         {"f.md", head + "aliases:\n  - \"\"\n  - Cheese Ball\n---\nx\n", "Cheese Ball"},
+		".MD file":            {"cheese-ball.MD", head + "---\nsecret\n", "cheese-ball"},
+		".markdown file":      {"cheese-ball.markdown", "secret\n", "cheese-ball"},
+		"not text":            {"cheese-ball.png", "\xff\xfe", "cheese-ball.png"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			os.MkdirAll(filepath.Join(dir, "wiki"), 0o700)
+			for file, text := range map[string]string{
+				c.file:    c.page,
+				"lamp.md": "---\nid: lamp\ntitle: Lamp\nsensitivity: normal\n---\nlight\n",
+				"open.md": "---\nid: open\ntitle: Open\nsensitivity: normal\nrelations:\n  uses: [\"" + c.link + "\", Lamp]\n---\ncomet [[" + c.link + "]] [[Lamp]]\n",
+			} {
+				if err := os.WriteFile(filepath.Join(dir, "wiki", file), []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			uc := usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{HivestashDBReader: repository.NewHivestashDBReader(dir),
+				SearchIndexRepository: repository.NewSearchIndexRepository()})
+			reader := entity.Agent{Scopes: []string{entity.ScopeCapture}}
+			p, err := uc.Read(reader, "open", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			hits, err := uc.Search(context.Background(), reader, "comet", entity.Filter{})
+			if err != nil || len(hits) != 1 {
+				t.Fatal(hits, err)
+			}
+			if all := strings.ToLower(p.Text + hits[0].Snippet); strings.Contains(all, "cheese") || strings.Contains(all, "ball") || strings.Count(p.Text, "Lamp") != 2 {
+				t.Error(p.Text, hits[0].Snippet)
+			}
+		})
+	}
+}
+
 // With every page readable, a link to a page nobody has written yet stays as it is.
 func TestOnlyHiddenNamesAreHidden(t *testing.T) {
 	dir := t.TempDir()

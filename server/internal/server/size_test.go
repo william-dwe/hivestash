@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -63,9 +64,29 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 	if res.StatusCode != 413 || !strings.Contains(string(b[:n]), "at most 1048576") {
 		t.Error("a huge request:", res.StatusCode, string(b[:n]))
 	}
+	// The fields beside the text have limits of their own, checked before the slow secret scan.
+	for field, most := range map[string]int{"source": 2000, "request_key": 200} {
+		args := map[string]any{"text": "small", "source": "chat", field: strings.Repeat("s", most)}
+		if out, ok := call(t, srv.URL, saver, "capture", args); !ok {
+			t.Error(field, "of the limit:", out)
+		}
+		args[field] = strings.Repeat("s", most+1) + "AKIA" + strings.Repeat("A", 16)
+		if out, ok := call(t, srv.URL, saver, "capture", args); ok || !strings.Contains(out, fmt.Sprintf("%s is %d bytes and at most %d fit", field, most+21, most)) {
+			t.Error(field, "over the limit:", ok, out)
+		}
+	}
 	// The owner lowers the limit; nothing is restarted.
 	put(t, db, "config", `{"domains":["projects"],"max_attachment_bytes":10}`)
 	if out, ok := save("eleven char"); ok || !strings.Contains(out, "at most 10 ") {
 		t.Error("after the change:", ok, out)
+	}
+	// A broken configuration stops saving, not reading.
+	put(t, db, "config", `{"domains":`)
+	_, reader := agent(t, srv.URL, "capture", false)
+	if out, ok := call(t, srv.URL, reader, "search", map[string]any{"query": "small"}); !ok {
+		t.Error("search with a broken config:", out)
+	}
+	if out, ok := save("text"); ok {
+		t.Error("saved with a broken config:", out)
 	}
 }

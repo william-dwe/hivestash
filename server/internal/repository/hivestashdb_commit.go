@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,30 +14,41 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/william-dwe/hivestash/server/internal/errorlist"
 	"github.com/william-dwe/hivestash/server/internal/vault"
 )
 
-// A change reaches the files agents read only after Git has committed it. Until then the new
-// text waits inside .git, next to a journal of what is being changed, so that Recover can
-// finish or undo it even after a crash. Only the paths of that change are ever touched.
+// A change is made while holding Git's own index.lock, so no other Git command can stage or
+// commit in between: the commit is made, the files are put in place, and only then does the new
+// index replace the old one. The lock file says what is being changed, so that Recover can
+// finish after a crash, or drop what was not committed. Only the paths of the change are touched.
 const (
-	journalName = "hivestash-journal"
-	indexName   = "hivestash-index"
-	waitingName = "hivestash-new-" // and the number of the file in the journal
+	lockName   = "index.lock"
+	indexName  = "hivestash-index" // private: the next commit, then the next index
+	lockWriter = "hivestash"
+	lockWait   = 2 * time.Second
 )
 
-// change is one file of a commit, as the journal keeps it.
-type change struct {
-	Path     string
-	Base     string // vault.Version of the file being replaced; "" if there is none
-	Entry    string // the new index entry, as ls-files -s -z prints it
-	OldEntry string // the index entries before, in the same form
+// journal is what this writer puts in the lock file.
+type journal struct {
+	Writer  string
+	Changes []change
 }
 
-type newFile struct {
-	path string
-	text []byte
+type change struct {
+	Path string
+	Base string // vault.Version of the file being replaced; "" if there is none
+	New  string // vault.Version of the new text
+	Blob string // the new text as Git stores it
 }
+
+// newFile is a text to commit. The file must still have the version base.
+type newFile struct{ path, base, text string }
+
+var (
+	errNotCommitted = errors.New("nothing was committed")
+	errMoved        = errors.New("the branch moved meanwhile")
+)
 
 func exitCode(err error) int {
 	var exit *exec.ExitError
@@ -85,18 +97,6 @@ func (r hivestashDBWriterImpl) head(ctx context.Context) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
-func (r hivestashDBWriterImpl) indexEntries(ctx context.Context, path string) (string, error) {
-	return r.run(ctx, "", "", "ls-files", "-s", "-z", "--", ":(literal)"+path)
-}
-
-// setEntries replaces the index entries of one path.
-func (r hivestashDBWriterImpl) setEntries(ctx context.Context, index string, c change, entries string) error {
-	id := strings.Fields(c.Entry)[1]
-	_, err := r.run(ctx, index, "0 "+strings.Repeat("0", len(id))+"\t"+c.Path+"\x00"+entries,
-		"update-index", "-z", "--index-info")
-	return err
-}
-
 func writeSynced(path string, data []byte, mode os.FileMode) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -109,116 +109,143 @@ func writeSynced(path string, data []byte, mode os.FileMode) error {
 	return errors.Join(err, f.Sync(), f.Close())
 }
 
-// base returns the version and mode of the file at path now; "" if there is none.
-func (r hivestashDBWriterImpl) base(path string) (string, os.FileMode, error) {
-	full := filepath.Join(r.dir, path)
-	b, err := os.ReadFile(full)
+// version returns the version of the file at path now; "" if there is none.
+func (r hivestashDBWriterImpl) version(path string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(r.dir, path))
 	if errors.Is(err, os.ErrNotExist) {
-		return "", 0o640, nil
+		return "", nil
 	}
-	if err != nil {
-		return "", 0, err
-	}
-	info, err := os.Stat(full)
-	if err != nil {
-		return "", 0, err
-	}
-	return vault.Version(string(b)), info.Mode().Perm(), nil
+	return vault.Version(string(b)), err
 }
 
-// commit commits exactly these files, then puts them in place. After an error none of them
-// is in place, and Recover settles whatever could not be undone here.
+// waiting is where a new text waits: beside its place, so that moving it there cannot fail for
+// a missing folder, a missing permission or another disk. Readers skip it.
+func (r hivestashDBWriterImpl) waiting(i int, c change) string {
+	return filepath.Join(r.dir, filepath.Dir(c.Path), vault.WaitingPrefix+strconv.Itoa(i))
+}
+
+// commit commits exactly these files and puts them in place. Without an error, both are done.
 func (r hivestashDBWriterImpl) commit(ctx context.Context, message string, files ...newFile) error {
 	dir, err := r.gitDir(ctx)
 	if err != nil {
 		return err
 	}
-	changes, err := r.prepare(ctx, dir, files)
+	j := journal{Writer: lockWriter}
+	for _, f := range files {
+		blob, err := r.run(ctx, "", f.text, "hash-object", "-w", "--stdin", "--path="+f.path)
+		if err != nil {
+			return err
+		}
+		j.Changes = append(j.Changes, change{f.path, f.base, vault.Version(f.text), strings.TrimSpace(blob)})
+	}
+	for range 5 {
+		if err = lock(ctx, dir, j); err != nil {
+			return err
+		}
+		made := r.record(ctx, dir, message, j, files)
+		// Ask Git what happened: a command can be cut off after it did its work.
+		if err = r.finish(ctx, dir, j, made == nil); errors.Is(err, errNotCommitted) {
+			err = errors.Join(made, err)
+		}
+		if !errors.Is(err, errMoved) {
+			break
+		}
+	}
+	if err == nil {
+		_, _ = r.run(ctx, "", "", "gc", "--auto", "--quiet") // as git commit does
+	}
+	return err
+}
+
+// lock takes index.lock with the journal already in it. It waits a little for another command.
+func lock(ctx context.Context, dir string, j journal) error {
+	b, err := json.Marshal(j)
 	if err != nil {
 		return err
 	}
-	made := r.record(ctx, dir, message, changes)
-	// Ask Git what happened instead of trusting the error: a command can be cut off after its work.
-	committed, err := r.settle(ctx, dir, changes)
-	if err != nil {
-		return errors.Join(made, err)
+	ready := filepath.Join(dir, "hivestash-lock")
+	defer os.Remove(ready)
+	if err := writeSynced(ready, b, 0o600); err != nil {
+		return err
 	}
-	if !committed {
-		return errors.Join(errors.New("nothing was committed"), made)
+	for until := time.Now().Add(lockWait); ; {
+		err := os.Link(ready, filepath.Join(dir, lockName))
+		if !errors.Is(err, os.ErrExist) || time.Now().After(until) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
-	_, _ = r.run(ctx, "", "", "gc", "--auto", "--quiet") // as git commit does
-	return nil
 }
 
-// prepare stores the new texts out of sight and writes the journal.
-func (r hivestashDBWriterImpl) prepare(ctx context.Context, dir string, files []newFile) (changes []change, err error) {
-	journal := filepath.Join(dir, journalName)
-	defer func() {
-		if err != nil { // nothing has changed yet, so only the waiting texts are to be removed
-			_ = os.Remove(journal + ".tmp")
-			for i := range files {
-				_ = os.Remove(filepath.Join(dir, waitingName+strconv.Itoa(i)))
+// record makes the commit. Everything that can fail is done before the branch moves.
+func (r hivestashDBWriterImpl) record(ctx context.Context, dir, message string, j journal, files []newFile) error {
+	entries := ""
+	for i, c := range j.Changes {
+		now, err := r.version(c.Path)
+		if err != nil {
+			return err
+		}
+		if now != c.Base {
+			return errorlist.ErrChanged
+		}
+		old, err := r.run(ctx, "", "", "ls-files", "-s", "-z", "--", ":(literal)"+c.Path)
+		if err != nil {
+			return err
+		}
+		fields := strings.Fields(old)
+		if len(fields) > 2 && fields[2] != "0" {
+			return fmt.Errorf("%s has unresolved merge conflicts", c.Path)
+		}
+		mode := "100644"
+		if len(fields) > 2 {
+			mode = fields[0]
+		}
+		entries += mode + " " + c.Blob + "\t" + c.Path + "\x00"
+
+		perm := os.FileMode(0o640)
+		if info, err := os.Stat(filepath.Join(r.dir, c.Path)); err == nil {
+			perm = info.Mode().Perm()
+		} else if err := os.MkdirAll(filepath.Join(r.dir, filepath.Dir(c.Path)), 0o750); err != nil {
+			return err
+		}
+		if err := writeSynced(r.waiting(i, c), []byte(files[i].text), perm); err != nil {
+			return err
+		}
+		if now != "" {
+			if err := os.Chmod(r.waiting(i, c), perm); err != nil { // whatever the umask is
+				return err
 			}
 		}
-	}()
-	for i, f := range files {
-		base, mode, err := r.base(f.path)
-		if err != nil {
-			return nil, err
-		}
-		waiting := filepath.Join(dir, waitingName+strconv.Itoa(i))
-		if err := writeSynced(waiting, f.text, mode); err != nil {
-			return nil, err
-		}
-		blob, err := r.run(ctx, "", string(f.text), "hash-object", "-w", "--stdin", "--path="+f.path)
-		if err != nil {
-			return nil, err
-		}
-		old, err := r.indexEntries(ctx, f.path)
-		if err != nil {
-			return nil, err
-		}
-		gitMode := "100644"
-		if strings.HasPrefix(old, "100755 ") {
-			gitMode = "100755"
-		}
-		changes = append(changes, change{Path: f.path, Base: base, OldEntry: old,
-			Entry: gitMode + " " + strings.TrimSpace(blob) + " 0\t" + f.path + "\x00"})
 	}
-	b, err := json.Marshal(changes)
-	if err != nil {
-		return nil, err
-	}
-	if err := writeSynced(journal+".tmp", b, 0o600); err != nil {
-		return nil, err
-	}
-	return changes, os.Rename(journal+".tmp", journal)
-}
 
-// record makes the commit. The branch moves last, and only if nobody else moved it.
-func (r hivestashDBWriterImpl) record(ctx context.Context, dir, message string, changes []change) error {
 	head, err := r.head(ctx)
 	if err != nil {
 		return err
 	}
-	// A private index holds the last commit plus this change, so nothing else that is staged gets in.
-	index := filepath.Join(dir, indexName)
-	_ = os.Remove(index + ".lock") // left by a crash; only this writer uses it
-	defer os.Remove(index)
-	from, parent := []string{"read-tree", "--empty"}, []string(nil)
-	if head != "" {
-		from, parent = []string{"read-tree", head}, []string{"-p", head}
-	}
-	if _, err := r.run(ctx, index, "", from...); err != nil {
+	// The commit is the last one plus this change, so nothing else that is staged gets in.
+	index, err := newIndex(dir)
+	if err != nil {
 		return err
 	}
-	for _, c := range changes {
-		if err := r.setEntries(ctx, index, c, c.Entry); err != nil {
-			return err
-		}
+	from, parent := "--empty", []string(nil)
+	if head != "" {
+		from, parent = head, []string{"-p", head}
+	}
+	if _, err := r.run(ctx, index, "", "read-tree", from); err != nil {
+		return err
+	}
+	if _, err := r.run(ctx, index, entries, "update-index", "-z", "--index-info"); err != nil {
+		return err
 	}
 	tree, err := r.run(ctx, index, "", "write-tree")
 	if err != nil {
+		return err
+	}
+	if err := r.nextIndex(ctx, dir, entries); err != nil {
 		return err
 	}
 	if head != "" {
@@ -230,78 +257,114 @@ func (r hivestashDBWriterImpl) record(ctx context.Context, dir, message string, 
 	if err != nil {
 		return err
 	}
-	// The real index first: if it is locked, nothing has been committed yet.
-	for _, c := range changes {
-		if err := r.setEntries(ctx, "", c, c.Entry); err != nil {
-			return err
+	if _, err = r.run(ctx, "", "", "update-ref", "-m", "commit: "+message, "HEAD", strings.TrimSpace(commit), head); err != nil {
+		if now, herr := r.head(ctx); herr == nil && now != head {
+			return errors.Join(errMoved, err)
 		}
 	}
-	_, err = r.run(ctx, "", "", "update-ref", "-m", "commit: "+message, "HEAD", strings.TrimSpace(commit), head)
 	return err
 }
 
-// settle finishes each change that is in the last commit and undoes the others. It reports
-// whether all were committed. On an error the journal stays, for Recover.
-func (r hivestashDBWriterImpl) settle(ctx context.Context, dir string, changes []change) (bool, error) {
+// newIndex returns the path of the private index, with nothing there.
+func newIndex(dir string) (string, error) {
+	index := filepath.Join(dir, indexName)
+	for _, p := range []string{index, index + ".lock"} { // a crash can leave them
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	return index, nil
+}
+
+// nextIndex prepares the current index plus entries as the private index.
+func (r hivestashDBWriterImpl) nextIndex(ctx context.Context, dir, entries string) error {
+	index, err := newIndex(dir)
+	if err != nil {
+		return err
+	}
+	now := filepath.Join(dir, "index")
+	info, err := os.Stat(now)
+	if err == nil {
+		b, err := os.ReadFile(now)
+		if err != nil {
+			return err
+		}
+		// Git compares this time with that of each file to notice quick edits.
+		if err := errors.Join(writeSynced(index, b, info.Mode().Perm()), os.Chtimes(index, info.ModTime(), info.ModTime())); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	_, err = r.run(ctx, index, entries, "update-index", "-z", "--index-info")
+	return err
+}
+
+// finish puts the files and the index in place if the change is in the last commit, and drops
+// it if not (errNotCommitted). Then it gives the lock back. It keeps the lock only if it cannot
+// tell, or cannot write the index. A file that cannot be put in place is an error but holds up
+// nothing else: it is committed, and Find puts it back when the request is repeated.
+func (r hivestashDBWriterImpl) finish(ctx context.Context, dir string, j journal, indexReady bool) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 	head, err := r.head(ctx)
 	if err != nil {
-		return false, err
+		return err
 	}
-	all := true
-	for i, c := range changes {
-		waiting := filepath.Join(dir, waitingName+strconv.Itoa(i))
-		blob, in := strings.Fields(c.Entry)[1], ""
-		if head != "" {
-			if in, err = r.run(ctx, "", "", "ls-tree", "-z", head, "--", c.Path); err != nil {
-				return false, err
-			}
+	entries := ""
+	if head != "" {
+		args := []string{"ls-tree", "-z", head, "--"}
+		for _, c := range j.Changes {
+			args = append(args, c.Path)
 		}
-		if f := strings.Fields(in); len(f) > 2 && f[2] == blob {
-			if err := r.place(waiting, c); err != nil {
-				return false, err
-			}
-			continue
-		}
-		all = false
-		now, err := r.indexEntries(ctx, c.Path)
-		if err != nil {
-			return false, err
-		}
-		if now == c.Entry && now != c.OldEntry {
-			if err := r.setEntries(ctx, "", c, c.OldEntry); err != nil {
-				return false, err
-			}
-		}
-		if err := os.Remove(waiting); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return false, err
+		if entries, err = r.run(ctx, "", "", args...); err != nil {
+			return err
 		}
 	}
-	return all, os.Remove(filepath.Join(dir, journalName))
+	committed := true
+	for _, c := range j.Changes {
+		committed = committed && strings.Contains(entries, " "+c.Blob+"\t"+c.Path+"\x00")
+	}
+	index := filepath.Join(dir, indexName)
+	if !committed {
+		for i, c := range j.Changes {
+			_ = os.Remove(r.waiting(i, c))
+		}
+		_ = os.Remove(index)
+		return errors.Join(errNotCommitted, os.Remove(filepath.Join(dir, lockName)))
+	}
+	if !indexReady {
+		if err := r.nextIndex(ctx, dir, entries); err != nil {
+			return err
+		}
+	}
+	var misplaced error
+	for i, c := range j.Changes {
+		if err := r.place(r.waiting(i, c), c); err != nil {
+			misplaced = errors.Join(misplaced, fmt.Errorf("%s is committed but not in place: %w", c.Path, err))
+		}
+	}
+	if err := os.Rename(index, filepath.Join(dir, "index")); err != nil {
+		return errors.Join(misplaced, err)
+	}
+	return errors.Join(misplaced, os.Remove(filepath.Join(dir, lockName)))
 }
 
 // place moves a committed text to where it is read. A file that somebody changed in the
 // meantime is left alone: their text is the newer one, and ours is in the commit.
 func (r hivestashDBWriterImpl) place(waiting string, c change) error {
-	now, mode, err := r.base(c.Path)
-	if err != nil {
-		return err
-	}
-	if now != c.Base {
-		err = os.Remove(waiting)
-	} else {
-		if now != "" {
-			err = os.Chmod(waiting, mode)
-		}
-		if err == nil {
-			err = os.Rename(waiting, filepath.Join(r.dir, c.Path))
+	now, err := r.version(c.Path)
+	if err == nil && now == c.Base {
+		if err = os.Rename(waiting, filepath.Join(r.dir, c.Path)); err == nil {
+			return nil
 		}
 	}
-	if errors.Is(err, os.ErrNotExist) {
-		if _, gone := os.Stat(waiting); errors.Is(gone, os.ErrNotExist) {
-			return nil // placed before the crash
-		}
+	_ = os.Remove(waiting)
+	if now == c.New {
+		return nil // placed before a crash
+	}
+	if err == nil {
+		err = errorlist.ErrChanged
 	}
 	return err
 }
@@ -311,17 +374,18 @@ func (r hivestashDBWriterImpl) Recover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	b, err := os.ReadFile(filepath.Join(dir, journalName))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	path := filepath.Join(dir, lockName)
+	b, err := os.ReadFile(path)
+	var j journal
+	if err != nil || json.Unmarshal(b, &j) != nil || j.Writer != lockWriter {
+		return nil // no lock, or that of another Git command
 	}
-	if err != nil {
+	err = r.finish(ctx, dir, j, false)
+	if _, held := os.Lstat(path); held == nil {
 		return err
 	}
-	var changes []change
-	if err := json.Unmarshal(b, &changes); err != nil {
-		return fmt.Errorf("%s: %w", journalName, err)
+	if err != nil && !errors.Is(err, errNotCommitted) {
+		log.Print(err)
 	}
-	_, err = r.settle(ctx, dir, changes)
-	return err
+	return nil
 }

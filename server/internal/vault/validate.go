@@ -57,6 +57,9 @@ type Page struct {
 	aliases, links                             []string
 }
 
+// hidesLinks is what Docs leads to when the names of a hidden file may be unknown.
+const hidesLinks = "until this is fixed, agents that may not see sensitive pages see links to unknown pages as hidden"
+
 // Report is the result of checking a vault. Errors fail it; warnings do not.
 type Report struct {
 	Errors, Warnings []string
@@ -74,6 +77,9 @@ func isDate(s string) bool {
 	return err == nil
 }
 
+// WaitingPrefix starts the name of a file the committer has not put in place yet.
+const WaitingPrefix = ".hivestash-new-"
+
 // walk visits regular files under dir/sub and reports anything else, such as symlinks.
 func walk(r *Report, dir, sub string, visit func(rel, path string)) error {
 	root := filepath.Join(dir, sub)
@@ -81,7 +87,7 @@ func walk(r *Report, dir, sub string, visit func(rel, path string)) error {
 		return nil
 	}
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || d.Name() == ".gitkeep" {
+		if err != nil || d.IsDir() || d.Name() == ".gitkeep" || strings.HasPrefix(d.Name(), WaitingPrefix) {
 			return err
 		}
 		rel, _ := filepath.Rel(dir, p)
@@ -182,6 +188,7 @@ func Validate(dir string) (Report, error) {
 	seen := map[string]string{}
 	err = walk(&r, dir, "wiki", func(rel, p string) {
 		if !strings.HasSuffix(rel, ".md") {
+			r.Warnings = append(r.Warnings, rel+": not a .md page; "+hidesLinks)
 			return
 		}
 		b, err := os.ReadFile(p)
@@ -243,6 +250,9 @@ func checkPage(r *Report, rel, text string, cfg Config, raw map[string]Meta) (Pa
 		}
 	}
 	get := func(k string) string { return f[k].scalar }
+	if get("sensitivity") != "normal" && !namesKnown(f) {
+		r.Warnings = append(r.Warnings, rel+": its id, title or aliases are not clear; "+hidesLinks)
+	}
 	oneOf := func(k string, allowed []string, required bool) {
 		if v := get(k); v == "" && required {
 			r.errf(rel, "%s is required", k)

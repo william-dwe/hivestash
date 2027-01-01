@@ -218,7 +218,7 @@ func TestCrash(t *testing.T) {
 			t.Fatal("the helper was not killed:", err)
 		}
 		for range 100 { // the Git command outlives it for a moment
-			if out, _ := exec.Command("find", filepath.Join(db, ".git"), "-name", "*.lock").Output(); len(out) == 0 {
+			if out, _ := exec.Command("find", filepath.Join(db, ".git"), "-name", "*.lock", "!", "-name", "index.lock").Output(); len(out) == 0 {
 				break
 			}
 			time.Sleep(50 * time.Millisecond)

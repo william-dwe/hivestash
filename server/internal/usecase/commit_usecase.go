@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -15,6 +16,12 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/repository"
 	"github.com/william-dwe/hivestash/server/internal/secrets"
 	"github.com/william-dwe/hivestash/server/internal/vault"
+)
+
+// The most bytes the fields beside the text may hold.
+const (
+	maxSource     = 2000
+	maxRequestKey = 200
 )
 
 // CommitUsecase is the committer's rules: it is the only writer of a hivestash-db.
@@ -55,6 +62,14 @@ func (u *commitUsecaseImpl) Save(ctx context.Context, sub entity.Submission) (st
 	}
 	if strings.TrimSpace(sub.Text) == "" || sub.Author == "" || sub.Source == "" {
 		return "", fmt.Errorf("%w: text, source and author are required", errorlist.ErrRefused)
+	}
+	for _, f := range []struct {
+		name, value string
+		most        int
+	}{{"source", sub.Source, maxSource}, {"request_key", sub.RequestKey, maxRequestKey}} {
+		if len(f.value) > f.most {
+			return "", fmt.Errorf("%w: %s is %d bytes and at most %d fit", errorlist.ErrRefused, f.name, len(f.value), f.most)
+		}
 	}
 	if int64(len(sub.Text)) > limit {
 		return "", fmt.Errorf("%w: the note is %d bytes and at most %d fit; split it into smaller notes",
@@ -122,7 +137,11 @@ func (u *commitUsecaseImpl) Verify(ctx context.Context, path, version string, ve
 	if verified {
 		message = "verify " + docs[i].ID
 	}
-	if err := u.notes.Rewrite(ctx, path, text, message); err != nil {
+	err = u.notes.Rewrite(ctx, path, version, text, message)
+	if errors.Is(err, errorlist.ErrChanged) {
+		return errorlist.ErrChanged
+	}
+	if err != nil {
 		u.alerts.Alert("a verification was not committed")
 		return err
 	}

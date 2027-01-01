@@ -33,10 +33,8 @@ func Logged(next http.Handler) http.Handler {
 func NoteSized(next http.Handler, limits func() (note, request int64, err error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		note, request, err := limits()
-		if err != nil {
-			log.Print(err)
-			http.Error(w, "the knowledge base cannot be read", http.StatusInternalServerError)
-			return
+		if err != nil { // saving will fail, but reading does not need the configuration
+			note, request = 1<<20, 4<<20
 		}
 		if r.ContentLength > request {
 			http.Error(w, fmt.Sprintf("the request is too large; a note holds at most %d bytes", note), http.StatusRequestEntityTooLarge)

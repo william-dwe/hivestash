@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/william-dwe/hivestash/server/internal/entity"
@@ -51,6 +52,7 @@ type HivestashDBWriter interface {
 	// Recover finishes or undoes a change that was cut off. Call it before the others.
 	Recover(ctx context.Context) error
 	// Find returns the id of a note this author already committed under the request key, or "".
+	// It first puts the note's files back if they are missing.
 	Find(ctx context.Context, author, requestKey string) (string, error)
 	// Leftover returns the id and date of the same note and request key lying uncommitted in
 	// inbox/, as older versions left it after a failed commit, or "".
@@ -59,8 +61,9 @@ type HivestashDBWriter interface {
 	Add(ctx context.Context, id, date string, sub entity.Submission) error
 	// Docs reads the pages and inbox notes as they are now.
 	Docs() ([]entity.Document, error)
-	// Rewrite commits new text for a page that Docs listed. The page changes once committed.
-	Rewrite(ctx context.Context, path, text, message string) error
+	// Rewrite commits new text for a page that Docs listed, or returns ErrChanged if the page no
+	// longer has the version given. The page changes once committed.
+	Rewrite(ctx context.Context, path, version, text, message string) error
 	Push(ctx context.Context) error
 }
 
@@ -109,13 +112,61 @@ func (r hivestashDBWriterImpl) Find(ctx context.Context, author, requestKey stri
 		if json.Unmarshal([]byte(text), &m) != nil {
 			continue
 		}
-		for _, c := range append(m.Captures, m.Capture) {
-			if c.Author == author && c.RequestKey == requestKey {
-				return strings.TrimSuffix(strings.TrimSuffix(path.Base(object), ".meta.json"), ".md"), nil
+		if !slices.ContainsFunc(append(m.Captures, m.Capture), func(c vault.Capture) bool {
+			return c.Author == author && c.RequestKey == requestKey
+		}) {
+			continue
+		}
+		// The key counts only if the text itself is committed too.
+		_, name, _ := strings.Cut(object, ":")
+		id := strings.TrimSuffix(path.Base(name), ".meta.json")
+		if path.Dir(name) == "inbox" {
+			note := strings.TrimSuffix(name, ".meta.json")
+			if in, err := r.run(ctx, "", "", "ls-tree", "-z", head, "--", note); err != nil {
+				return "", err
+			} else if in != "" {
+				return strings.TrimSuffix(id, ".md"), r.restore(ctx, head, name, note)
 			}
+			continue
+		}
+		items, err := r.run(ctx, "", "", "ls-tree", "-z", "--name-only", head, "--", "raw/")
+		if err != nil {
+			return "", err
+		}
+		if slices.ContainsFunc(strings.Split(items, "\x00"), func(item string) bool {
+			return item != name && strings.HasPrefix(item, "raw/"+id)
+		}) {
+			return id, nil
 		}
 	}
 	return "", nil
+}
+
+// restore puts the files of a committed note back if they are missing from disk, unless the
+// note has been moved to raw/ and that is not committed yet.
+func (r hivestashDBWriterImpl) restore(ctx context.Context, head, meta, note string) error {
+	var missing []newFile
+	for _, name := range []string{meta, note} {
+		if now, err := r.version(name); err != nil {
+			return err
+		} else if now != "" {
+			continue
+		}
+		text, err := r.run(ctx, "", "", "cat-file", "--filters", head+":"+name)
+		if err != nil {
+			return err
+		}
+		missing = append(missing, newFile{name, "", text})
+		if name == note {
+			if moved, _ := filepath.Glob(filepath.Join(r.dir, "raw", vault.Version(text)+"*")); len(moved) > 0 {
+				return nil
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return r.commit(ctx, "restore "+note, missing...)
 }
 
 func capture(sub entity.Submission, date string) vault.Capture {
@@ -152,13 +203,19 @@ func (r hivestashDBWriterImpl) Add(ctx context.Context, id, date string, sub ent
 	note := "inbox/" + id + ".md"
 	// Metadata first: a note is never seen without it. The secret scan has already run, and the
 	// pre-commit hook, which would refuse notes while any page is invalid, is not.
-	return r.commit(ctx, "capture "+id, newFile{note + ".meta.json", m}, newFile{note, []byte(sub.Text)})
+	files := []newFile{{path: note + ".meta.json", text: string(m)}, {path: note, text: sub.Text}}
+	for i := range files {
+		if files[i].base, err = r.version(files[i].path); err != nil { // there only for a leftover note
+			return err
+		}
+	}
+	return r.commit(ctx, "capture "+id, files...)
 }
 
 func (r hivestashDBWriterImpl) Docs() ([]entity.Document, error) { return vault.Docs(r.dir) }
 
-func (r hivestashDBWriterImpl) Rewrite(ctx context.Context, path, text, message string) error {
-	return r.commit(ctx, message, newFile{path, []byte(text)})
+func (r hivestashDBWriterImpl) Rewrite(ctx context.Context, path, version, text, message string) error {
+	return r.commit(ctx, message, newFile{path, version, text})
 }
 
 func (r hivestashDBWriterImpl) Push(ctx context.Context) error {
