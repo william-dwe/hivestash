@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
 
@@ -288,10 +289,106 @@ func TestListShowsAccessOnlySignIn(t *testing.T) {
 	}
 	p.works(tok, "capture")
 	p.shows(id, "capture")
+
+	// The line is dated by the latest of several, every time it is read.
+	time.Sleep(1100 * time.Millisecond)
+	between := time.Now().Truncate(time.Second)
+	p.approve(id, "read", false, "")
+	for range 40 {
+		list, err := repository.Agents(p.state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != 1 || list[0].Since.Before(between) {
+			t.Fatal("not dated by the latest sign-in:", list, between)
+		}
+	}
 }
 
 // signInOffline is signIn by a client that asks to stay signed in.
 func (p *panel) signInOffline(client, grant string, sensitive bool) map[string]any {
 	p.t.Helper()
 	return p.approve(client, grant, sensitive, "offline_access")
+}
+
+func (p *panel) sql(query string, args ...any) {
+	p.t.Helper()
+	db, err := sql.Open("sqlite", p.state+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(query, args...); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// A renewal is written in three steps: the old token is spent, then the new access token,
+// then the new refresh token. Stopping a step leaves what a list in between would read.
+func TestListDuringRenewal(t *testing.T) {
+	const wide, narrow = "capture sensitive offline_access", "read offline_access"
+	halfway := func(t *testing.T, stopAt, scope string) (p *panel, client string, older map[string]any) {
+		p = newPanel(t, server.Config{})
+		client = register(t, p.base, back)
+		older = p.signInOffline(client, "capture", true)
+		p.signInOffline(client, "read", false)
+		p.sql(`CREATE TRIGGER stop BEFORE INSERT ON ops WHEN NEW.op = '` + stopAt + `' BEGIN SELECT RAISE(ABORT, 'stopped'); END`)
+		form := url.Values{"grant_type": {"refresh_token"}, "client_id": {client}, "refresh_token": {older["refresh_token"].(string)}}
+		if scope != "" {
+			form.Set("scope", scope)
+		}
+		if status, _ := token(t, p.base, form); status == 200 {
+			t.Fatal("the renewal was not stopped")
+		}
+		p.sql("DROP TRIGGER stop")
+		return
+	}
+	for name, at := range map[string]struct{ stop, scope string }{
+		"old token spent":                          {"access", ""},
+		"new access token written":                 {"refresh", ""},
+		"new access token asks for less than held": {"refresh", "offline_access"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, client, _ := halfway(t, at.stop, at.scope)
+			p.shows(client, wide)
+			p.restart()
+			p.shows(client, wide)
+		})
+	}
+	t.Run("then signed out", func(t *testing.T) {
+		p, client, older := halfway(t, "access", "")
+		p.signOut(client, older["refresh_token"].(string), "refresh_token")
+		p.shows(client, narrow)
+	})
+	t.Run("then the spent token used again", func(t *testing.T) {
+		p, client, older := halfway(t, "access", "")
+		if status, _ := p.renew(client, older); status == 200 {
+			t.Fatal("a spent token renewed")
+		}
+		p.shows(client, narrow)
+	})
+	t.Run("then revoked by the owner", func(t *testing.T) {
+		p, client, _ := halfway(t, "access", "")
+		if err := repository.Revoke(p.state, client); err != nil {
+			t.Fatal(err)
+		}
+		p.signInOffline(client, "read", false)
+		p.shows(client, narrow)
+	})
+	t.Run("then past its end", func(t *testing.T) {
+		p, client, _ := halfway(t, "access", "")
+		p.expire(client, "access_token", "refresh_token")
+		p.shows(client, narrow)
+	})
+	// A renewal that loses the race with a sign-out still records that it spent the token.
+	t.Run("spent after a sign-out", func(t *testing.T) {
+		p := newPanel(t, server.Config{})
+		client := register(t, p.base, back)
+		older := p.signInOffline(client, "capture", true)
+		p.signInOffline(client, "read", false)
+		p.signOut(client, older["refresh_token"].(string), "refresh_token")
+		p.sql(`INSERT INTO ops(at, op, data) SELECT unixepoch(), 'rotate', json_object('ID', json_extract(data, '$.ID'),
+			'Signature', json_extract(data, '$.Signature')) FROM ops WHERE op = 'refresh' ORDER BY n LIMIT 1`)
+		p.shows(client, narrow)
+	})
 }
