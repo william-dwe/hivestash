@@ -80,7 +80,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-
 {{if .Private}}<label class="check"><input type="checkbox" name="sensitive" value="yes"><span><b>Include sensitive notes</b><span class="sub">The agent's model provider will receive them.</span></span></label>{{end}}
 </fieldset>
 <hr>
-<p><label>Owner password<input type="password" name="password" required autocomplete="current-password"></label></p>
+<p><label>Owner password<input type="password" name="password" required autocomplete="new-password"></label></p>
 <button>Approve</button>
 </form>
 </main>`))

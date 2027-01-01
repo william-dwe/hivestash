@@ -261,3 +261,22 @@ func TestRefusals(t *testing.T) {
 		t.Error("not locked out:", status)
 	}
 }
+
+// current-password lets a browser fill the owner password, so a stray double click could approve.
+func TestConsentPageAsksBrowserNotToFillPassword(t *testing.T) {
+	base := start(t, server.Config{})
+	redirect := "https://agent.example/cb"
+	res, err := http.Get(base + "/authorize?" + query(base, register(t, base, redirect), redirect).Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	page, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const field = `<input type="password" name="password" required autocomplete="new-password">`
+	if !strings.Contains(string(page), field) {
+		t.Errorf("status %d, no %s in:\n%s", res.StatusCode, field, page)
+	}
+}

@@ -14,6 +14,8 @@ A key or a signed-in app is "Read only" (`read`: searches and reads notes) or "R
 list of keys, from its next request. The server still accepts `save` (adds notes only) and
 `maintain` (the same as `capture` for now); a key that has `save` shows as "Only add notes".
 
+The consent page marks its password field `new-password` so a browser does not fill it by itself; another browser or an extension may still do so.
+
 Route one hostname like this: `/mcp`, `/authorize`, `/token`, `/revoke`, `/register` and
 `/.well-known/*` to port 8795, everything else to port 3300.
 
