@@ -23,6 +23,10 @@ type KnowledgeUsecase interface {
 	Search(ctx context.Context, agent entity.Agent, query string, f entity.Filter) ([]entity.Hit, error)
 	// Read finds a page by id, path or title, optionally one section of it.
 	Read(agent entity.Agent, page, section string) (entity.Page, error)
+	// Skills lists the approved skills.
+	Skills(ctx context.Context, agent entity.Agent) ([]entity.Skill, error)
+	// Skill returns one approved skill by name.
+	Skill(ctx context.Context, agent entity.Agent, name string) (entity.Skill, error)
 }
 
 type knowledgeUsecaseImpl struct {
