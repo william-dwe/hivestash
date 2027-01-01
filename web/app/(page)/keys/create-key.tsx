@@ -5,12 +5,12 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { createKey } from "@/actions";
 import Icon from "@/app/component/ui/icons";
 import Popup from "@/app/component/ui/popup";
-import { allows, Permission, type Choice } from "./permission";
 import { Setup } from "./setup";
 
 function KeyForm({ onMade, onClose }: { onMade: (name: string, key: string) => void; onClose: () => void }) {
   const [name, setName] = useState("");
-  const [permission, setPermission] = useState<Choice>("capture");
+  const [permission, setPermission] = useState<"read" | "capture">("capture");
+  const [sensitive, setSensitive] = useState(false);
   const [error, setError] = useState("");
   const [busy, start] = useTransition();
   const sending = useRef(false); // busy is a moment late for a double click
@@ -28,7 +28,7 @@ function KeyForm({ onMade, onClose }: { onMade: (name: string, key: string) => v
     sending.current = true;
     start(async () => {
       try {
-        const made = await createKey(name, permission);
+        const made = await createKey(name, sensitive ? `${permission}+sensitive` : permission);
         if (made.key) onMade(name.trim(), made.key);
         else refuse(made.error ?? "The key was not created.");
       } catch (e) {
@@ -50,12 +50,24 @@ function KeyForm({ onMade, onClose }: { onMade: (name: string, key: string) => v
           autoComplete="off" autoCapitalize="none" spellCheck={false}
           onInvalid={(e) => { e.preventDefault(); refuse("Enter a name."); }} />
       </label>
-      <div>
-        <label className="field">Permission
-          <Permission value={permission} onChange={setPermission} describedBy="allows" />
+      <hr />
+      <fieldset className="access">
+        <legend>Access</legend>
+        <p className="muted">What the agent may do with your notes.</p>
+        <div className="access-cards">
+          {([["read", "Read only", "Searches and reads notes."], ["capture", "Read and write", "Also adds new notes."]] as const).map(([value, title, about]) => (
+            <label key={value} className="access-card">
+              <input type="radio" name="permission" value={value} checked={permission === value} onChange={() => setPermission(value)} />
+              <span><strong>{title}</strong><small>{about}</small></span>
+            </label>
+          ))}
+        </div>
+        <label className="access-sensitive">
+          <input type="checkbox" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} />
+          <span><strong>Include sensitive notes</strong><small>The agent's model provider will receive them.</small></span>
         </label>
-        <p id="allows" className="muted hint" aria-live="polite">{allows[permission]}</p>
-      </div>
+      </fieldset>
+      <hr />
       <div className="buttons">
         <button type="button" className="btn secondary" onClick={onClose}>Cancel</button>
         <button className="btn primary" disabled={busy}>Create key</button>
