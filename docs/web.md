@@ -14,6 +14,8 @@ A key or a signed-in app is "Read only" (`read`: searches and reads notes) or "R
 list of keys, from its next request. The server still accepts `save` (adds notes only) and
 `maintain` (the same as `capture` for now); a key that has `save` shows as "Only add notes".
 
+The consent page marks its password field `new-password` so a browser does not fill it by itself; another browser or an extension may still do so.
+
 When you are signed in, the consent page on `/authorize` asks for no password for an app on
 your own computer: one whose "Returns to" address starts with `http://` and names exactly
 `localhost`, `127.0.0.1` or `[::1]`. One click on Approve connects it, so read the client's

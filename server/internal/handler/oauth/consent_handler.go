@@ -89,7 +89,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-
 {{if .Private}}<label class="check"><input type="checkbox" name="sensitive" value="yes"><span><b>Include sensitive notes</b><span class="sub">The agent's model provider will receive them.</span></span></label>{{end}}
 </fieldset>
 <hr>
-{{if .SignedIn}}<p>You are signed in to the dashboard. No password is needed.</p>{{else}}<p><label>Owner password<input type="password" name="password" required autocomplete="current-password"></label></p>{{end}}
+{{if .SignedIn}}<p>You are signed in to the dashboard. No password is needed.</p>{{else}}<p><label>Owner password<input type="password" name="password" required autocomplete="new-password"></label></p>{{end}}
 <button>Approve</button>
 </form>
 </main>`))
