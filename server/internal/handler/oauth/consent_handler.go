@@ -61,7 +61,7 @@ button{width:100%;height:36px;margin-top:.5rem;border:0;border-radius:99px;backg
 <label><input type="radio" name="grant" value="capture" checked> capture: add and read</label>
 <label><input type="radio" name="grant" value="maintain"> maintain: everything</label></p>
 {{if .Private}}<p><label><input type="checkbox" name="sensitive" value="yes"> Also show <b>sensitive</b> notes. The agent's model provider will receive them.</label></p>{{end}}
-<p><label>Owner password<input type="password" name="password" required autocomplete="current-password"></label></p>
+<p><label>Owner password<input type="password" name="password" required autocomplete="new-password"></label></p>
 <button>Approve</button>
 </form>
 </main>`))

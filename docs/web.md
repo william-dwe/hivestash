@@ -8,6 +8,8 @@ It talks to `serve` over the Compose network (`HIVESTASH_PANEL_ADDR`, never publ
 owner password signs in; a session lasts 12 hours, and five wrong passwords block sign-in for
 15 minutes.
 
+The consent page marks its password field `new-password` so a browser does not fill it by itself; another browser or an extension may still do so.
+
 Route one hostname like this: `/mcp`, `/authorize`, `/token`, `/revoke`, `/register` and
 `/.well-known/*` to port 8795, everything else to port 3300.
 
