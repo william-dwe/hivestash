@@ -77,6 +77,7 @@ type HivestashDBWriter interface {
 type hivestashDBWriterImpl struct {
 	dir  string
 	lock *os.File // held from OpenHivestashDBWriter to Close
+	env  []string // added to Git's environment
 }
 
 // OpenHivestashDBWriter opens the Git clone in dir for writing. It fails, and changes nothing,

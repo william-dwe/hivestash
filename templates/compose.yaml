@@ -14,6 +14,7 @@ services:
       HIVESTASH_PRIVATE_ADDR: 0.0.0.0:8795
       HIVESTASH_PUBLIC_ADDR: 0.0.0.0:8796
       HIVESTASH_PANEL_ADDR: 0.0.0.0:8797   # for web only; never publish
+      HIVESTASH_STATE: /state              # holds the approved skills; set here, env_file cannot move it
     ports:
       - 127.0.0.1:${HIVESTASH_PRIVATE_PORT:-8795}:8795
       - 127.0.0.1:${HIVESTASH_PUBLIC_PORT:-8796}:8796

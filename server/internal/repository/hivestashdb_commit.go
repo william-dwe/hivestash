@@ -75,8 +75,9 @@ func (r hivestashDBWriterImpl) run(ctx context.Context, index, stdin string, arg
 	}
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) } // lets git remove its locks
 	cmd.WaitDelay = 5 * time.Second
+	cmd.Env = append(os.Environ(), r.env...)
 	if index != "" {
-		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+index)
+		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+index)
 	}
 	var out, problem strings.Builder
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(stdin), &out, &problem

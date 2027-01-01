@@ -14,16 +14,22 @@ import (
 
 type skillBlob struct{ path, object string }
 
+// readerEnv keeps the clone's own settings from making Git run anything while serve, which
+// holds the owner's list, reads it. Git must not fetch a missing object, and may use no
+// transport at all: the empty list allows none, where any word would allow a helper so named.
+var readerEnv = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL="}
+
 // CommittedSkills reads skills/ from the last commit, never from the folder: a file that is not
 // committed cannot be approved. Nothing in a commit can lead out of it, as no link is followed.
 // A skill with anything wrong is left out and logged for the owner.
 func (r hivestashDBReaderImpl) CommittedSkills(ctx context.Context) ([]entity.Skill, error) {
-	git := hivestashDBWriterImpl{dir: r.dir}.run // it only reads here
+	reader := hivestashDBWriterImpl{dir: r.dir, env: readerEnv} // it only reads here
+	git := reader.run
 	// The database must be the top of its repository, or another one's commits would be read.
 	if prefix, err := git(ctx, "", "", "rev-parse", "--show-prefix"); err != nil || strings.TrimSpace(prefix) != "" {
 		return nil, errors.Join(errors.New("the hivestash-db is not the top of a Git repository"), err)
 	}
-	head, err := hivestashDBWriterImpl{dir: r.dir}.head(ctx)
+	head, err := reader.head(ctx)
 	if head == "" || err != nil {
 		return nil, err
 	}
@@ -57,7 +63,9 @@ func (r hivestashDBReaderImpl) CommittedSkills(ctx context.Context) ([]entity.Sk
 		switch {
 		case mode != "100644" && mode != "100755":
 			broken[name] = fmt.Sprintf("%q is a link or submodule", file)
-		case err != nil || size > vault.MaxSkillBytes-sizes[name]:
+		case err != nil:
+			broken[name] = fmt.Sprintf("%q is missing from the repository", file)
+		case size > vault.MaxSkillBytes-sizes[name]:
 			broken[name] = "too large"
 		case len(folders[name]) == vault.MaxSkillFiles:
 			broken[name] = "too many files"

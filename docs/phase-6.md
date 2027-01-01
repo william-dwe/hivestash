@@ -31,6 +31,16 @@ user with access to Docker**. An agent running as such a user can approve a skil
 agents that read untrusted text away from Docker. A passkey or signature check would close this;
 neither is built.
 
+The compose and env files of a deployment decide where the list is and what runs, so **no agent
+may write them**. The template puts `compose.yaml` and `.env.serve` inside the clone: an agent
+that can write to the clone can change them, and the change applies at the next
+`docker compose up`. Keep them outside the clone, or out of agents' reach. The template sets
+`HIVESTASH_STATE` under `environment`, so `.env.serve` alone cannot move the list.
+
+`serve` runs Git on the clone, whose own `.git/config` is writable by whoever can write to it.
+`serve` therefore runs Git with fetching of missing objects off and no transport allowed, so
+that those settings cannot make it run a command.
+
 ## Approving and withdrawing
 
 Commit the skill, naming only its folder:
@@ -45,6 +55,9 @@ Then, where `serve` runs:
 docker compose exec serve hivestash skills approve <name>
 docker compose exec serve hivestash skills withdraw <name>
 ```
+
+Only `withdraw` withdraws. Deleting the folder stops the skill being served, but its approval
+stays in the list, so committing that exact version again brings it back.
 
 `approve` prints every committed file of the skill, with characters a terminal would hide or obey
 written out, and asks you to type the name. It approves the version it printed: if the commit
@@ -98,6 +111,11 @@ The version is a SHA-256 over every file's path and content. It does not cover t
 - The web app's Skills page still shows `SKILL.md` as it is in the folder, approved or not.
 - The database's commit hook validates every page, so an invalid page also blocks a commit that
   only changes a skill. `withdraw` still works.
+- A long skill may scroll out of the terminal while approving, and approving again does not show
+  what changed or that an earlier version was approved.
+- A clone made before this release keeps its old `AGENTS.md`, which an agent working in the clone
+  reads itself. Update it when deploying.
+- The `committer` still runs Git with the clone's settings. It does not mount the list.
 - Every call reads the whole library, and the number of skills has no limit.
 - A broken skill is logged again on every call.
 - A normal page or note that names a sensitive skill in its own text is not redacted.
