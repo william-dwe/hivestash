@@ -4,7 +4,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { api, signIn, COOKIE } from "./lib";
+import { api, signIn, COOKIE, UNREACHABLE } from "./lib";
 
 export async function login(form: FormData) {
   const { session, status } = await signIn(String(form.get("password") ?? ""));
@@ -42,6 +42,7 @@ export async function createKey(_: Made, form: FormData): Promise<Made> {
     return { key: res?.key, name };
   } catch (e) {
     unstable_rethrow(e); // a redirect to sign-in must still happen
+    if ((e as { digest?: string }).digest === UNREACHABLE) return { error: "Cannot reach Hivestash. Try again in a moment." };
     return { error: "The key was not created. Give a name of up to 60 characters." };
   }
 }

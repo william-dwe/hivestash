@@ -214,6 +214,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--inset); 
 .prose { overflow-wrap: anywhere; line-height: 1.7; }
 .prose h2, .prose h3, .prose h4 { line-height: 1.35; margin: 1.5rem 0 .5rem; }
 .prose p, .prose ul, .prose ol { margin: .6rem 0; }
+.prose [id] { scroll-margin-top: 1rem; }
 .prose > :first-child { margin-top: 0; }
 .prose > :last-child { margin-bottom: 0; }
 .prose code { background: var(--inset); border-radius: 6px; padding: .1rem .35rem; }
@@ -236,4 +237,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--inset); 
   .top p { display: none; }
   .scroll-region { overflow: visible; padding: .75rem 0; }
   .card { padding: 1rem; }
+  .prose [id] { scroll-margin-top: 5.5rem; } /* clear of the bar that stays on top */
+  /* Each table row becomes a block: the name, and under it the rest, so nothing is off to the side. */
+  thead { display: none; }
+  table, tbody { display: block; }
+  tr { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; padding: .75rem 0; border-bottom: 1px solid var(--border-subtle); }
+  tbody tr:last-child { border-bottom: 0; }
+  td { padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+  td.main { flex: 1 0 100%; min-width: 0; font-size: inherit; }
+  td:empty { display: none; }
+  td .badge + .badge { margin-left: .35rem; }
 }

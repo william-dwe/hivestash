@@ -6,7 +6,7 @@ import Icon from "@/app/component/ui/icons";
 import Secret from "@/app/component/ui/secret";
 import { Permission } from "./permission";
 
-// The new key, shown once. Escape does not close it: the key would be lost.
+// The new key and how to use it. Escape does not close it, so a stray press does not lose the commands.
 function Shown({ made, url, onDone }: { made: Made & { key: string }; url: string; onDone: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -25,12 +25,12 @@ function Shown({ made, url, onDone }: { made: Made & { key: string }; url: strin
       <div className="stack">
         <div>
           <h3>Key for {made.name}</h3>
-          <p>It is shown only this once.</p>
+          <p>You can show and copy it again later, in the list of agent keys.</p>
           <Secret value={made.key} />
         </div>
         <div>
-          <p className="muted">Claude Code</p>
-          <Secret value={`claude mcp add --transport http hivestash ${url} --header "Authorization: Bearer ${made.key}"`} />
+          <p className="muted">Claude Code, for all your projects</p>
+          <Secret value={`claude mcp add --scope user --transport http hivestash ${url} --header "Authorization: Bearer ${made.key}"`} />
         </div>
         <div>
           <p className="muted">Codex, in config.toml, with the key in the HIVESTASH_KEY variable</p>
