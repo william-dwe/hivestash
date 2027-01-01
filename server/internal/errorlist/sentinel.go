@@ -9,7 +9,7 @@ var (
 	ErrRefused = errors.New("refused")
 
 	ErrCannotRead    = errors.New("this connection may only save notes")
-	ErrCannotSave    = errors.New("this connection may not save notes")
+	ErrCannotSave    = errors.New("this connection is read-only and may not save notes")
 	ErrEmptyQuery    = errors.New("give some words to find")
 	ErrNoSuchPage    = errors.New("no such page") // hidden and missing look the same
 	ErrNoSuchSection = errors.New("no such section")

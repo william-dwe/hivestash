@@ -18,6 +18,12 @@ Sign out, or restart `serve`, to end it.
 Arriving from another site, such as claude.ai, the page reloads itself once, because the
 browser holds back the `SameSite=Strict` cookie on that first load.
 
+A key or a signed-in app is "Read only" (`read`: searches and reads notes) or "Read and write"
+(`capture`: also adds notes), and either can include sensitive notes. The consent page on
+`/authorize` and the screens here offer these two. A key's permission can be changed in the
+list of keys, from its next request. The server still accepts `save` (adds notes only) and
+`maintain` (the same as `capture` for now); a key that has `save` shows as "Only add notes".
+
 Route one hostname like this: `/mcp`, `/authorize`, `/token`, `/revoke`, `/register` and
 `/.well-known/*` to port 8795, everything else to port 3300.
 
