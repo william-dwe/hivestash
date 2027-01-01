@@ -5,6 +5,9 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   go:
     runs-on: ubuntu-latest
@@ -28,7 +31,38 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26 # as in web/Dockerfile
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
       - run: npm audit
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t hivestash:dev .
+      - run: docker build -t hivestash-web:dev web
+      - name: Start the images on the sample database, as templates/compose.yaml wires them
+        run: |
+          cp -r examples/db "$RUNNER_TEMP/db"
+          cp templates/compose.yaml "$RUNNER_TEMP/db"
+          cd "$RUNNER_TEMP/db"
+          git init -q
+          hash=$(echo made-up-password | docker run -i --rm hivestash:dev hash-password)
+          printf '%s\n' "HIVESTASH_PASSWORD_HASH=$hash" HIVESTASH_PRIVATE_URL=http://127.0.0.1:8795 > .env.serve
+          sudo chown -R 1000:1000 . # the user in the image
+          docker compose up -d
+      - name: Check the pages, sign-in and the committer's socket
+        run: |
+          get() { curl -sS --retry 10 --retry-all-errors --max-time 10 "$@"; }
+          get -f http://127.0.0.1:8795/.well-known/oauth-authorization-server
+          get -f http://127.0.0.1:8795/.well-known/oauth-protected-resource/mcp
+          test "$(get -o /dev/null -w '%{http_code}' http://127.0.0.1:8795/mcp)" = 401
+          # Sign in as a browser without JavaScript does: post the form with its hidden action field.
+          get -f http://127.0.0.1:3300/login > login.html
+          action=$(grep -o -m1 '\$ACTION_ID_[0-9a-f]*' login.html | head -1)
+          get -D - -o /dev/null -H 'Origin: http://127.0.0.1:3300' --form-string "$action=" \
+            --form-string password=made-up-password http://127.0.0.1:3300/login > signin.txt
+          grep -i '^set-cookie: hivestash_session=' signin.txt
+          docker compose -p hivestash exec -T serve test -S /run/hivestash/committer.sock
+      - if: failure()
+        run: docker compose -p hivestash logs
