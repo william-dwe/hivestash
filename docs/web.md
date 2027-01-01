@@ -14,14 +14,17 @@ A key or a signed-in app is "Read only" (`read`: searches and reads notes) or "R
 list of keys, from its next request. The server still accepts `save` (adds notes only) and
 `maintain` (the same as `capture` for now); a key that has `save` shows as "Only add notes".
 
-When you are signed in, the consent page on `/authorize` asks for no password: one click on
-Approve connects the agent, so read the client's name and "Returns to" first. This holds only
-on the private address, with the web app and `/authorize` on one hostname, for an unexpired
-session, and for a request the browser marks `Sec-Fetch-Site: same-origin`. Anything else gets
-the password form, and a public address always asks. A proxy must pass that header through.
+When you are signed in, the consent page on `/authorize` asks for no password for an app on
+your own computer: one whose "Returns to" address starts with `http://` and names exactly
+`localhost`, `127.0.0.1` or `[::1]`. One click on Approve connects it, so read the client's
+name and "Returns to" first. Any other app, such as claude.ai or ChatGPT, needs the password,
+even when you are signed in. The session also counts only on the private address, with the web
+app and `/authorize` on one hostname, for an unexpired session, and for a request the browser
+marks `Sec-Fetch-Site: same-origin`. Anything else gets the password form, and a public address
+always asks. A proxy must pass that header through.
 Sign out, or restart `serve`, to end it.
 
-Arriving from another site, such as claude.ai, the page reloads itself once, because the
+Arriving from another site with such an app, the page reloads itself once, because the
 browser holds back the `SameSite=Strict` cookie on that first load.
 
 Route one hostname like this: `/mcp`, `/authorize`, `/token`, `/revoke`, `/register` and

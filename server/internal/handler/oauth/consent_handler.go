@@ -33,8 +33,8 @@ type ConsentHandlerConfig struct {
 	OwnerUsecase  usecase.OwnerUsecase
 	AccessUsecase usecase.AccessUsecase
 	ClientNames   ClientNames
-	// Dashboard lets a signed-in owner approve without the password. Nil, or Public,
-	// always asks for it.
+	// Dashboard lets a signed-in owner approve an app on their own computer without the
+	// password. Nil, or Public, always asks for it.
 	Dashboard DashboardSessions
 }
 
@@ -137,8 +137,10 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		h.provider.WriteAuthorizeError(ctx, w, ar, err)
 		return
 	}
+	// The address this request will really be sent to decides whether the session counts.
+	local := onThisComputer(ar.GetRedirectURI())
 	// Only after the request proved good, so that errors still go back to the client.
-	if query := r.URL.Query(); h.dashboard != nil && !signedIn && r.Method == http.MethodGet &&
+	if query := r.URL.Query(); h.dashboard != nil && local && !signedIn && r.Method == http.MethodGet &&
 		r.Header.Get("Sec-Fetch-Site") == "cross-site" && !query.Has(stepParam) {
 		query.Set(stepParam, "1")
 		header.Set("Content-Type", "text/html; charset=utf-8")
@@ -158,13 +160,13 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		view.Name = "unnamed client"
 	}
 	// A browser that sends no Sec-Fetch-Site could not approve without the password.
-	view.SignedIn = signedIn && r.Header.Get("Sec-Fetch-Site") != ""
+	view.SignedIn = local && signedIn && r.Header.Get("Sec-Fetch-Site") != ""
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		// Shown again, the page keeps the owner's pick. A choice it does not offer picks none.
 		view.Grant = choice
 		var err error
-		view.SignedIn = signedIn && password == "" && h.fromThisPage(r)
+		view.SignedIn = local && signedIn && password == "" && h.fromThisPage(r)
 		switch {
 		case view.SignedIn: // the session stands in for the password
 		case h.dashboard != nil && !typed: // nothing was guessed, so it does not count towards the lockout

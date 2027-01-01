@@ -3,6 +3,7 @@ package oauth
 import (
 	"html/template"
 	"net/http"
+	"net/url"
 )
 
 // DashboardSessions says whether a session of the web app is still good.
@@ -22,6 +23,20 @@ var step = template.Must(template.New("").Parse(`<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="0; url={{.}}"><title>Hivestash sign-in</title>
 <style>:root{color-scheme:light dark}body{padding:8vh 1rem;text-align:center;font:14px/1.45 system-ui,sans-serif}</style>
 <p><a href="{{.}}">Continue to sign-in</a></p>`))
+
+// onThisComputer reports that the browser will be sent to an app on the owner's own
+// computer, the only kind the dashboard session may approve: a stray or hurried click
+// then cannot hand a code to another machine. Names and addresses must match exactly.
+func onThisComputer(redirect *url.URL) bool {
+	if redirect == nil || redirect.Scheme != "http" || redirect.User != nil {
+		return false
+	}
+	switch redirect.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+		return true
+	}
+	return false
+}
 
 // signedIn reads the owner's dashboard session and removes the cookie from the request,
 // so that nothing after this sees it.

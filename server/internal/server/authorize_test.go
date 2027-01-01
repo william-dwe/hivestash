@@ -18,12 +18,16 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/usecase"
 )
 
-const callback = "https://agent.example/cb"
+// An app on the owner's own computer, and one elsewhere.
+const (
+	callback = "http://127.0.0.1:4567/callback"
+	remote   = "https://agent.example/cb"
+)
 
 // dashboard is the private address and the panel, sharing sessions as Serve wires them.
 type dashboard struct {
-	base, client string
-	panel        http.Handler
+	base, client, redirect string
+	panel                  http.Handler
 }
 
 func startDashboard(t *testing.T, life time.Duration, c server.Config) dashboard {
@@ -34,7 +38,7 @@ func startDashboard(t *testing.T, life time.Duration, c server.Config) dashboard
 		t.Fatal(err)
 	}
 	base := start(t, c)
-	return dashboard{base, register(t, base, callback), panel}
+	return dashboard{base, register(t, base, callback), callback, panel}
 }
 
 func (d dashboard) call(path, session, body string) string {
@@ -76,7 +80,7 @@ func (d dashboard) send(t *testing.T, extra, session string, headers map[string]
 	if form != nil {
 		method, body = "POST", strings.NewReader(form.Encode())
 	}
-	r, err := http.NewRequest(method, d.base+"/authorize?"+query(d.base, d.client, callback).Encode()+extra, body)
+	r, err := http.NewRequest(method, d.base+"/authorize?"+query(d.base, d.client, d.redirect).Encode()+extra, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +137,7 @@ func TestDashboardSessionApproves(t *testing.T) {
 		t.Fatal("not approved:", got.status, got.body)
 	}
 	status, out := token(t, d.base, url.Values{"grant_type": {"authorization_code"}, "client_id": {d.client},
-		"code": {got.code}, "redirect_uri": {callback}, "code_verifier": {verifier}, "resource": {d.base + "/mcp"}})
+		"code": {got.code}, "redirect_uri": {d.redirect}, "code_verifier": {verifier}, "resource": {d.base + "/mcp"}})
 	if status != 200 {
 		t.Fatal(status, out)
 	}
@@ -320,5 +324,85 @@ func decode(t *testing.T, res *http.Response, v any) {
 	defer res.Body.Close()
 	if err := json.NewDecoder(res.Body).Decode(v); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// use points the dashboard's client at another app.
+func (d dashboard) use(t *testing.T, registered, used string) dashboard {
+	t.Helper()
+	d.client, d.redirect = register(t, d.base, registered), used
+	return d
+}
+
+func TestDashboardSessionOnlyForAppsOnThisComputer(t *testing.T) {
+	d := startDashboard(t, time.Hour, server.Config{})
+	session := d.login(t)
+	for _, redirect := range []string{
+		"http://localhost/callback", "http://localhost:4567/callback", "http://127.0.0.1/callback",
+		"http://127.0.0.1:4567/callback", "http://[::1]/callback", "http://[::1]:4567/callback",
+	} {
+		app := d.use(t, redirect, redirect)
+		if page := app.send(t, "", session, map[string]string{"Sec-Fetch-Site": "none"}, nil); asksPassword(page) {
+			t.Error(redirect, "asks for the password")
+		}
+		if got := app.send(t, "", session, sameOrigin(), grant()); got.code == "" {
+			t.Error(redirect, "not approved:", got.status)
+		}
+	}
+	for _, redirect := range []string{
+		"https://agent.example/cb", "https://localhost/cb", "https://127.0.0.1/cb",
+		"https://localhost.example.com/cb", "https://127.0.0.1.example.com/cb",
+	} {
+		app := d.use(t, redirect, redirect)
+		page := app.send(t, "", session, map[string]string{"Sec-Fetch-Site": "none"}, nil)
+		if page.status != 200 || !asksPassword(page) || strings.Contains(page.body, signedInText) {
+			t.Error(redirect, "no password form:", page.status)
+		}
+		// More than the lockout allows: a request with no password is not a guess.
+		for range 6 {
+			got := app.send(t, "", session, sameOrigin(), grant())
+			if got.code != "" || got.header.Get("Location") != "" || got.status != 401 || !asksPassword(got) {
+				t.Fatal(redirect, got.status, got.code)
+			}
+		}
+		arrival := app.send(t, "", "", map[string]string{"Sec-Fetch-Site": "cross-site"}, nil)
+		if strings.Contains(arrival.body, "refresh") || !asksPassword(arrival) {
+			t.Error(redirect, "took the reload step for nothing")
+		}
+	}
+	form := grant()
+	form.Set("password", password)
+	app := d.use(t, remote, remote)
+	if got := app.send(t, "", session, sameOrigin(), form); got.code == "" {
+		t.Error("the password stopped working when signed in:", got.status)
+	}
+}
+
+// What counts is the address this request will be sent to, not what else is registered.
+func TestDashboardSessionJudgesTheRedirectUsed(t *testing.T) {
+	d := startDashboard(t, time.Hour, server.Config{})
+	session := d.login(t)
+	res, err := http.Post(d.base+"/register", "application/json",
+		strings.NewReader(`{"redirect_uris":["`+callback+`","`+remote+`"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		ID string `json:"client_id"`
+	}
+	decode(t, res, &out)
+	d.client, d.redirect = out.ID, remote
+	if got := d.send(t, "", session, sameOrigin(), grant()); got.code != "" || !asksPassword(got) {
+		t.Error("https, though it also has a loopback address:", got.status)
+	}
+	// A second address in the body cannot hide behind the loopback one shown in the query.
+	d.redirect = callback
+	form := grant()
+	form.Set("redirect_uri", remote)
+	if got := d.send(t, "", session, sameOrigin(), form); got.status != 400 || got.code != "" {
+		t.Error("redirect_uri in the body:", got.status, got.header.Get("Location"))
+	}
+	if got := d.send(t, "", session, sameOrigin(), grant()); got.code == "" {
+		t.Error("loopback:", got.status)
 	}
 }
