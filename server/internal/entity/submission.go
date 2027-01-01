@@ -9,3 +9,7 @@ type Submission struct {
 	Sensitive  bool   `json:"sensitive"`
 	RequestKey string `json:"request_key"`
 }
+
+// RequestBytes is the most a request may hold so that any note of up to note bytes fits. JSON
+// can write one byte as six (\u0000); the rest is for the request around the note.
+func RequestBytes(note int64) int64 { return 6*min(note, 1<<40) + 1<<20 }

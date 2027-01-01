@@ -23,9 +23,9 @@ func (h *SubmissionHandler) Register(s *mcp.Server) {
 
 type captureArgs struct {
 	Text        string `json:"text"`
-	Source      string `json:"source" jsonschema:"where this came from"`
+	Source      string `json:"source" jsonschema:"where this came from, at most 2000 bytes"`
 	Sensitivity string `json:"sensitivity,omitempty" jsonschema:"normal or sensitive; missing counts as sensitive"`
-	RequestKey  string `json:"request_key,omitempty" jsonschema:"the same key never saves twice"`
+	RequestKey  string `json:"request_key,omitempty" jsonschema:"the same key never saves twice; at most 200 bytes"`
 }
 
 // Capture is capture.

@@ -35,7 +35,7 @@ func knowledgeBase(t *testing.T) (db, socket string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer := &http.Server{Handler: server.NewCommitterRouter(db, false, "")}
+	writer := &http.Server{Handler: committer(t, db)}
 	go writer.Serve(l)
 	t.Cleanup(func() { writer.Close() })
 	return db, socket
