@@ -23,12 +23,19 @@ func fail(w http.ResponseWriter, err error) {
 		status = http.StatusUnauthorized
 	case errors.Is(err, errorlist.ErrLocked):
 		status = http.StatusTooManyRequests
+	case errors.Is(err, errorlist.ErrRefused):
+		status = http.StatusUnprocessableEntity
 	case errors.Is(err, errorlist.ErrBadKey):
 		status = http.StatusBadRequest
-	case errors.Is(err, errorlist.ErrNoSuchPage):
+	case errors.Is(err, errorlist.ErrNoSuchPage), errors.Is(err, errorlist.ErrNoSuchSkill):
 		status = http.StatusNotFound
-	case errors.Is(err, errorlist.ErrChanged):
+	case errors.Is(err, errorlist.ErrChanged), errors.Is(err, errorlist.ErrSkillChanged):
 		status = http.StatusConflict
+	case errors.Is(err, errorlist.ErrUncommitted):
+		status = http.StatusLocked
+	// A decision that got half way. The web app tells the two apart by what was asked.
+	case errors.Is(err, errorlist.ErrNotRecorded), errors.Is(err, errorlist.ErrNotDeleted):
+		status = http.StatusBadGateway
 	}
 	http.Error(w, http.StatusText(status), status)
 }

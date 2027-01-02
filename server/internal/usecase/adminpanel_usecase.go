@@ -14,7 +14,8 @@ import (
 )
 
 // AdminPanelUsecase is the owner's view. It can read everything, sensitive pages included.
-// Its one change to the knowledge base is verifying a page, which the committer writes.
+// Its one change to the knowledge base here is verifying a page, which the committer writes.
+// Skills are approved through SkillPanelUsecase.
 type AdminPanelUsecase interface {
 	// Login returns a session for the owner password, or ErrWrongPassword or ErrLocked.
 	Login(password string) (string, error)
@@ -38,6 +39,7 @@ type adminPanelUsecaseImpl struct {
 	agents    repository.AgentRepository
 	committer client.CommitterClient
 	sessions  SessionUsecase
+	approvals repository.SkillApprovalRepository
 }
 
 // AdminPanelUsecaseConfig wires a AdminPanelUsecase.
@@ -47,6 +49,8 @@ type AdminPanelUsecaseConfig struct {
 	SearchIndexRepository repository.SearchIndexRepository
 	AgentRepository       repository.AgentRepository
 	CommitterClient       client.CommitterClient
+	// SkillApprovalRepository decides which skills the panel shows as documents. Nil shows none.
+	SkillApprovalRepository repository.SkillApprovalRepository
 	// Sessions is shared with the sign-in address. Nil keeps them to the panel.
 	Sessions SessionUsecase
 }
@@ -57,7 +61,8 @@ func NewAdminPanelUsecase(c AdminPanelUsecaseConfig) AdminPanelUsecase {
 		c.Sessions = NewDashboardSessions()
 	}
 	return &adminPanelUsecaseImpl{owner: c.OwnerUsecase, knowledge: c.HivestashDBReader, search: c.SearchIndexRepository,
-		agents: c.AgentRepository, committer: c.CommitterClient, sessions: c.Sessions}
+		agents: c.AgentRepository, committer: c.CommitterClient, sessions: c.Sessions,
+		approvals: c.SkillApprovalRepository}
 }
 
 func (u *adminPanelUsecaseImpl) Login(password string) (string, error) {
@@ -78,7 +83,12 @@ func (u *adminPanelUsecaseImpl) docs(kind string) ([]entity.Document, error) {
 	var err error
 	switch kind {
 	case "skill":
-		docs, err = u.knowledge.Skills()
+		// Only what agents can load: anything else is shown by the review, every file of it.
+		var skills []entity.Skill
+		if u.approvals != nil {
+			skills, err = loadable(context.Background(), u.knowledge, u.approvals)
+		}
+		docs = skillDocuments(skills)
 	case "wiki":
 		docs, err = u.knowledge.Docs()
 		docs = slices.DeleteFunc(docs, func(d entity.Document) bool { return d.Inbox })

@@ -70,3 +70,26 @@ func (h *CommitHandler) Verify(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 	}
 }
+
+// Skill commits or deletes a skill.
+func (h *CommitHandler) Skill(w http.ResponseWriter, r *http.Request) {
+	var in entity.SkillChange
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, entity.RequestBytes(entity.MaxSkillBytes))).Decode(&in) != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	err := h.commit.Skill(r.Context(), in)
+	switch {
+	case errors.Is(err, errorlist.ErrUncommitted):
+		log.Print(err)
+		http.Error(w, err.Error(), http.StatusLocked)
+	case errors.Is(err, errorlist.ErrChanged):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, errorlist.ErrRefused):
+		log.Print(err)
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+	case err != nil:
+		log.Print(err)
+		http.Error(w, "could not save", http.StatusInternalServerError)
+	}
+}

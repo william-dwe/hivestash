@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/william-dwe/hivestash/server/internal/entity"
 	"github.com/william-dwe/hivestash/server/internal/errorlist"
@@ -10,13 +11,13 @@ import (
 )
 
 // SkillApprovalUsecase is how the owner, and only the owner, approves skills. No agent tool
-// reaches it. The command uses it now, and the dashboard is to use it too.
+// reaches it. The command and the dashboard use it.
 type SkillApprovalUsecase interface {
 	// Review returns a committed skill, for the owner to read all of it.
 	Review(ctx context.Context, name string) (entity.Skill, error)
 	// Approve approves the version the owner read, or returns ErrSkillChanged if that is no
-	// longer what is committed.
-	Approve(ctx context.Context, name, version string) error
+	// longer what is committed. A nil sensitive leaves that to the skill's front matter.
+	Approve(ctx context.Context, name, version string, sensitive *bool) error
 	Withdraw(name string) error
 }
 
@@ -42,7 +43,7 @@ func (u *skillApprovalUsecaseImpl) Review(ctx context.Context, name string) (ent
 	return skills[i], nil
 }
 
-func (u *skillApprovalUsecaseImpl) Approve(ctx context.Context, name, version string) error {
+func (u *skillApprovalUsecaseImpl) Approve(ctx context.Context, name, version string, sensitive *bool) error {
 	s, err := u.Review(ctx, name)
 	if err != nil {
 		return err
@@ -50,7 +51,9 @@ func (u *skillApprovalUsecaseImpl) Approve(ctx context.Context, name, version st
 	if s.Version != version {
 		return errorlist.ErrSkillChanged
 	}
-	return u.approvals.Set(name, version)
+	return u.approvals.Set(name, entity.SkillApproval{Version: version, Date: time.Now().Format("2006-01-02"), Sensitive: sensitive})
 }
 
-func (u *skillApprovalUsecaseImpl) Withdraw(name string) error { return u.approvals.Set(name, "") }
+func (u *skillApprovalUsecaseImpl) Withdraw(name string) error {
+	return u.approvals.Set(name, entity.SkillApproval{})
+}

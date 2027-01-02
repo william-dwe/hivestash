@@ -15,6 +15,11 @@ var (
 	ErrNoSuchSection = errors.New("no such section")
 	ErrNoSuchSkill   = errors.New("no such skill") // hidden, unapproved, broken and missing look the same
 	ErrSkillChanged  = errors.New("the skill changed since it was shown")
+	ErrCannotPropose = errors.New("proposing a skill needs the read and write permission")
+	ErrNotRecorded   = errors.New("the skill was committed but its approval was not recorded")
+	ErrNotDeleted    = errors.New("agents can no longer load the skill, but its files were not deleted")
+	ErrUncommitted   = errors.New("the skill's folder holds changes that are not committed")
+	ErrNotStored     = errors.New("the proposal could not be saved")
 	ErrKnowledgeBase = errors.New("the knowledge base cannot be read")
 	ErrNoCommitter   = errors.New("the committer is not reachable")
 	ErrCommitFailed  = errors.New("could not save")

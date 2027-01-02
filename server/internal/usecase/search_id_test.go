@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,7 +51,13 @@ func idDatabase(t *testing.T) string {
 		write("raw/"+hash+".md", "a made-up original\n")
 		write("raw/"+hash+".meta.json", `{"captures":[{"source":"made-up","sensitivity":"`+sensitivity+`"}]}`)
 	}
-	write("skills/tidy-notes/SKILL.md", "---\nname: tidy-notes\n---\nTidy.\n")
+	write("skills/tidy-notes/SKILL.md", "---\nname: tidy-notes\ndescription: Made-up tidying\n---\nTidy.\n")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "skills"},
+		{"-c", "user.name=owner", "-c", "user.email=owner@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "skill"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatal(string(out))
+		}
+	}
 	return dir
 }
 
@@ -64,8 +71,18 @@ func ids(hits []entity.Hit) []string {
 
 func TestOwnerSearchesByID(t *testing.T) {
 	dir := idDatabase(t)
-	panel := usecase.NewAdminPanelUsecase(usecase.AdminPanelUsecaseConfig{HivestashDBReader: repository.NewHivestashDBReader(dir),
-		SearchIndexRepository: repository.NewSearchIndexRepository()})
+	reader := repository.NewHivestashDBReader(dir)
+	approvals := repository.NewSkillApprovalRepository(filepath.Join(t.TempDir(), "approved.json"))
+	skill := usecase.NewSkillApprovalUsecase(reader, approvals)
+	tidy, err := skill.Review(context.Background(), "tidy-notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := skill.Approve(context.Background(), tidy.Name, tidy.Version, nil); err != nil {
+		t.Fatal(err)
+	}
+	panel := usecase.NewAdminPanelUsecase(usecase.AdminPanelUsecaseConfig{HivestashDBReader: reader,
+		SearchIndexRepository: repository.NewSearchIndexRepository(), SkillApprovalRepository: approvals})
 	for _, c := range []struct{ kind, id string }{
 		{"wiki", openPage}, {"wiki", secretPage},
 		{"raw", "open-note"}, {"raw", "secret-note"}, {"raw", openRaw}, {"raw", secretRaw},

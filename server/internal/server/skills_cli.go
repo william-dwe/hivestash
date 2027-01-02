@@ -9,10 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
 
 	"github.com/william-dwe/hivestash/server/internal/repository"
 	"github.com/william-dwe/hivestash/server/internal/usecase"
+	"github.com/william-dwe/hivestash/server/internal/vault"
 )
 
 const skillsUsage = "usage: hivestash skills approve <name> | hivestash skills withdraw <name>"
@@ -37,7 +37,7 @@ func ManageSkills(db, approvals string, args []string, in io.Reader, out io.Writ
 		if err := skills.Withdraw(name); err != nil {
 			return err
 		}
-		_, err := fmt.Fprintln(out, "Not approved:", visible(name))
+		_, err := fmt.Fprintln(out, "Not approved:", shown(name))
 		return err
 	case "approve":
 	default:
@@ -50,7 +50,7 @@ func ManageSkills(db, approvals string, args []string, in io.Reader, out io.Writ
 	}
 	// Every line of a file starts with "| ", so that none can pass for a line of this command.
 	for _, f := range s.Files {
-		fmt.Fprintf(out, "file: %s\n| %s\n\n", visible(f.Path), strings.ReplaceAll(visible(f.Text), "\n", "\n| "))
+		fmt.Fprintf(out, "file: %s\n| %s\n\n", shown(f.Path), strings.ReplaceAll(shown(f.Text), "\n", "\n| "))
 	}
 	sensitive := "no"
 	if s.Sensitive {
@@ -65,24 +65,12 @@ func ManageSkills(db, approvals string, args []string, in io.Reader, out io.Writ
 	if strings.TrimSpace(answer) != s.Name {
 		return errors.New("not approved")
 	}
-	if err := skills.Approve(ctx, s.Name, s.Version); err != nil {
+	if err := skills.Approve(ctx, s.Name, s.Version, nil); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, "Approved.")
 	return err
 }
 
-// visible writes out characters that a terminal would obey or not show, such as escape codes,
-// carriage returns and text direction marks.
-func visible(text string) string {
-	var out strings.Builder
-	for _, r := range strings.ReplaceAll(text, "\r\n", "\n") {
-		if r != '\n' && r != '\t' && (unicode.IsControl(r) ||
-			unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)) {
-			fmt.Fprintf(&out, "<%U>", r)
-			continue
-		}
-		out.WriteRune(r)
-	}
-	return out.String()
-}
+// shown is vault.Visible for a terminal, which takes CR LF for an ordinary line end.
+func shown(text string) string { return vault.Visible(strings.ReplaceAll(text, "\r\n", "\n")) }

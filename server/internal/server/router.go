@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"path/filepath"
 
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -21,6 +22,7 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/middleware"
 	"github.com/william-dwe/hivestash/server/internal/repository"
 	"github.com/william-dwe/hivestash/server/internal/usecase"
+	"github.com/william-dwe/hivestash/server/internal/vault"
 	"github.com/william-dwe/hivestash/templates"
 )
 
@@ -52,9 +54,17 @@ type Config struct {
 // approvedSkills is the owner's list, in the state folder of serve.
 const approvedSkills = "approved-skills.json"
 
+// proposedSkills is the folder beside it for the proposals that wait for the owner.
+const proposedSkills = "skill-proposals"
+
 // Tools wires the knowledge base tools for the hivestash-db in dir, saving notes
 // through the committer on socket. Failures to save go to alertURL, if set.
 func Tools(dir, socket, alertURL, approvals string) func(*mcp.Server) {
+	proposals := "" // beside the owner's list, where only serve writes
+	if approvals != "" {
+		proposals = filepath.Join(filepath.Dir(approvals), proposedSkills)
+	}
+	proposer := mcptool.NewProposalHandler(usecase.NewSkillProposalUsecase(repository.NewSkillProposalRepository(proposals)))
 	documents := mcptool.NewDocumentHandler(usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{
 		HivestashDBReader:     repository.NewHivestashDBReader(dir),
 		SearchIndexRepository: repository.NewSearchIndexRepository(),
@@ -67,6 +77,7 @@ func Tools(dir, socket, alertURL, approvals string) func(*mcp.Server) {
 	return func(s *mcp.Server) {
 		documents.Register(s)
 		submissions.Register(s)
+		proposer.Register(s)
 	}
 }
 
@@ -134,7 +145,8 @@ func NewRouter(c Config) (http.Handler, error) {
 	if c.NoteLimit != nil {
 		mcpHandler = middleware.NoteSized(mcpHandler, func() (int64, int64, error) {
 			note, err := c.NoteLimit()
-			return note, entity.RequestBytes(note), err
+			// A skill proposal is the other large request.
+			return note, max(entity.RequestBytes(note), entity.RequestBytes(vault.MaxSkillBytes)), err
 		})
 	}
 	mux.Handle("/mcp", auth.RequireBearerToken(tokens.Verify, &auth.RequireBearerTokenOptions{
@@ -160,6 +172,7 @@ func NewCommitterRouter(notes repository.HivestashDBWriter, push bool, alertURL 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /capture", h.Save)
 	mux.HandleFunc("POST /verify", h.Verify)
+	mux.HandleFunc("POST /skill", h.Skill)
 	return mux
 }
 
@@ -169,6 +182,7 @@ type AdminPanelConfig struct {
 	Password, PasswordHash string
 	URL                    string                 // the private address agents connect to
 	Socket                 string                 // the committer's socket
+	Approvals              string                 // the owner's list of approved skills
 	Sessions               usecase.SessionUsecase // shared with the private address; nil keeps them to the panel
 }
 
@@ -178,13 +192,27 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	reader := repository.NewHivestashDBReader(c.Dir)
+	approvals := repository.NewSkillApprovalRepository(c.Approvals)
+	proposals := ""
+	if c.Approvals != "" {
+		proposals = filepath.Join(filepath.Dir(c.Approvals), proposedSkills)
+	}
+	skills := adminpanel.NewSkillHandler(usecase.NewSkillPanelUsecase(usecase.SkillPanelUsecaseConfig{
+		HivestashDBReader:       reader,
+		SearchIndexRepository:   repository.NewSearchIndexRepository(),
+		SkillApprovalRepository: approvals,
+		SkillProposalRepository: repository.NewSkillProposalRepository(proposals),
+		CommitterClient:         client.NewCommitterClient(c.Socket),
+	}))
 	panel := usecase.NewAdminPanelUsecase(usecase.AdminPanelUsecaseConfig{
-		OwnerUsecase:          owner,
-		HivestashDBReader:     repository.NewHivestashDBReader(c.Dir),
-		SearchIndexRepository: repository.NewSearchIndexRepository(),
-		AgentRepository:       repository.NewAgentRepository(c.Database),
-		CommitterClient:       client.NewCommitterClient(c.Socket),
-		Sessions:              c.Sessions,
+		SkillApprovalRepository: approvals,
+		OwnerUsecase:            owner,
+		HivestashDBReader:       reader,
+		SearchIndexRepository:   repository.NewSearchIndexRepository(),
+		AgentRepository:         repository.NewAgentRepository(c.Database),
+		CommitterClient:         client.NewCommitterClient(c.Socket),
+		Sessions:                c.Sessions,
 	})
 	sessions := adminpanel.NewSessionHandler(panel)
 	documents := adminpanel.NewDocumentHandler(panel)
@@ -199,6 +227,11 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 	mux.HandleFunc("POST /verify", sessions.SignedIn(documents.Verify))
 	mux.HandleFunc("POST /keys", sessions.SignedIn(agents.CreateKey))
 	mux.HandleFunc("POST /permission", sessions.SignedIn(agents.SetPermission))
+	mux.HandleFunc("GET /skills", sessions.SignedIn(skills.Skills))
+	mux.HandleFunc("GET /skill", sessions.SignedIn(skills.Review))
+	mux.HandleFunc("POST /skill/approve", sessions.SignedIn(skills.Approve))
+	mux.HandleFunc("POST /skill/reject", sessions.SignedIn(skills.Reject))
+	mux.HandleFunc("POST /skill/remove", sessions.SignedIn(skills.Remove))
 	mux.HandleFunc("GET /endpoint", sessions.SignedIn(agents.Endpoint(c.URL)))
 	return mux, nil
 }

@@ -1,10 +1,10 @@
-import Form from "next/form";
 import Link from "next/link";
 import type { Page } from "@/lib";
 import Frame from "../layout/frame";
-import Icon, { type IconName } from "../ui/icons";
+import type { IconName } from "../ui/icons";
 import { Applied, ColumnButton, FilterProvider, type FilterState } from "./column-filters";
 import DocId from "./doc-id";
+import Find from "./find";
 import { columns as filterColumns, href, type Key } from "./filters";
 
 export type Column = { label: string; value: (p: Page) => React.ReactNode; filter?: Key };
@@ -57,16 +57,10 @@ export default function Documents({ path, title, heading, noun, icon, pages, q, 
   );
   return (
     <Frame icon={icon} title={title}>
-      <section className="find">
-        <h2>{heading}</h2>
-        {/* The key refreshes the fields after Back or a change of filter. */}
-        <Form action={path} role="search" key={filters ? href(path, q, filters.selection) : q}>
-          <Icon name="search" />
-          <input type="search" name="q" defaultValue={q} placeholder="Words, title or ID" aria-label={heading} />
-          {filters && filterColumns.flatMap(({ key }) => filters.selection[key].map((v) => <input key={`${key}=${v}`} type="hidden" name={key} value={v} />))}
-          <button className="btn primary">Search</button>
-        </Form>
-      </section>
+      {/* The key refreshes the fields after Back or a change of filter. */}
+      <Find key={filters ? href(path, q, filters.selection) : q} path={path} heading={heading} q={q}>
+        {filters && filterColumns.flatMap(({ key }) => filters.selection[key].map((v) => <input key={`${key}=${v}`} type="hidden" name={key} value={v} />))}
+      </Find>
       {filters ? <FilterProvider state={filters}>{list}</FilterProvider> : list}
     </Frame>
   );

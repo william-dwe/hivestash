@@ -21,7 +21,8 @@ export default function Popup({ label, onClose, children, className = "popup", a
     return () => d.close();
   }, [anchor]);
   return (
-    <dialog ref={dialog} className={`dialog ${className}`} aria-label={label} onClose={onClose}
+    <dialog ref={dialog} className={`dialog ${className}`} aria-label={label} // A popup opened from within this one closes on its own.
+      onClose={(e) => { if (e.target === e.currentTarget) onClose(); }}
       onMouseDown={(e) => {
         const b = e.currentTarget.getBoundingClientRect();
         outside.current = e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom;

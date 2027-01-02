@@ -22,16 +22,19 @@ func TestKeys(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(db, "skills/tidy"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(db, "skills/tidy/SKILL.md"), []byte("---\nname: tidy\n---\nsweep\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(db, "skills/tidy/SKILL.md"), []byte("---\nname: tidy\ndescription: Made-up tidying\n---\nsweep\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	git(t, db, "init", "-q")
+	publish(t, db)
 	config := server.Config{BaseURL: "http://127.0.0.1:1", Password: "correct horse battery", Database: state,
 		Tools: server.Tools(db, filepath.Join(db, "none.sock"), "", "")}
 	mcp, err := server.NewRouter(config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	panel, err := server.NewAdminPanelRouter(server.AdminPanelConfig{Dir: db, Database: state, Password: config.Password})
+	panel, err := server.NewAdminPanelRouter(server.AdminPanelConfig{Dir: db, Database: state, Password: config.Password,
+		Approvals: approvals(db)})
 	if err != nil {
 		t.Fatal(err)
 	}

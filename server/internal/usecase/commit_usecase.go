@@ -32,6 +32,8 @@ type CommitUsecase interface {
 	NoteLimit() (int64, error)
 	// Verify records the owner's verdict on a wiki page, if the page is still the version read.
 	Verify(ctx context.Context, path, version string, verified bool) error
+	// Skill commits the files of a skill the owner approved, or deletes it.
+	Skill(ctx context.Context, c entity.SkillChange) error
 }
 
 type commitUsecaseImpl struct {
@@ -143,6 +145,47 @@ func (u *commitUsecaseImpl) Verify(ctx context.Context, path, version string, ve
 	}
 	if err != nil {
 		u.alerts.Alert("a verification was not committed")
+		return err
+	}
+	if u.push {
+		go u.pushNow()
+	}
+	return nil
+}
+
+// Skill refuses what could not have been proposed, and refuses with ErrChanged if the
+// committed folder is not the one the owner saw. A commit is not an approval.
+func (u *commitUsecaseImpl) Skill(ctx context.Context, c entity.SkillChange) error {
+	if !vault.SkillName(c.Name) || c.Message == "" {
+		return fmt.Errorf("%w: a skill needs a name and a message", errorlist.ErrRefused)
+	}
+	if len(c.Files) > 0 {
+		if _, err := vault.ProposedSkill(c.Name, c.Files); err != nil {
+			return fmt.Errorf("%w: %s", errorlist.ErrRefused, err)
+		}
+		if err := scanSkill(c.Files, c.Message); err != nil {
+			return err
+		}
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if err := u.notes.Recover(ctx); err != nil {
+		u.alerts.Alert("a skill was not committed")
+		return err
+	}
+	if len(c.Files) > 0 {
+		folder, _, err := u.notes.SkillFolder(ctx, c.Name)
+		if err != nil {
+			return err
+		}
+		if folder != c.Base {
+			return errorlist.ErrChanged
+		}
+	}
+	if err := u.notes.WriteSkill(ctx, c.Name, c.Files, c.Message); err != nil {
+		if !errors.Is(err, errorlist.ErrChanged) && !errors.Is(err, errorlist.ErrUncommitted) {
+			u.alerts.Alert("a skill was not committed")
+		}
 		return err
 	}
 	if u.push {
