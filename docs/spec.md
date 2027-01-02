@@ -268,6 +268,8 @@ Weekly, run a broader check for contradictions, stale facts, duplicates, orphans
 
 A skill is a folder with a `SKILL.md` and optional scripts that tells an agent how to do a task. Skills direct what agents do, so they have stricter rules than knowledge. Build this as phase 6, after publishing.
 
+`list_skills` and `get_skill` were pulled forward; [phase-6.md](phase-6.md) says what is and is not built.
+
 - Deliver first with a command that copies approved, version-pinned skills into each agent’s local skill folder, such as `~/.claude/skills` and `~/.agents/skills`.
 - The command checks each skill’s hash, replaces local edits and removes withdrawn skills.
 - Add the `list_skills` and `get_skill` tools for agents without local skill folders. Adopt the MCP Skills extension once my agents support it.

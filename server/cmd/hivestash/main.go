@@ -25,6 +25,8 @@ const usage = `usage:
   hivestash index <db>                   regenerate index.md
   hivestash serve                        MCP tools and sign-in (settings from the environment)
   hivestash committer                    the only writer of a hivestash-db
+  hivestash skills approve <name>        read a committed skill and let agents load it; run where serve runs
+  hivestash skills withdraw <name>       stop serving it
   hivestash hash-password                hash the owner password read from stdin
   hivestash agents <sign-in db>          list sign-ins
   hivestash revoke <sign-in db> <client> sign an agent out
@@ -48,6 +50,8 @@ func run(args []string) error {
 		return server.Serve()
 	case cmd == "committer" && len(args) == 0:
 		return server.Commit()
+	case cmd == "skills":
+		return server.SkillsCommand(args)
 	case cmd == "hash-password" && len(args) == 0:
 		return hashPassword()
 	case cmd == "agents" && len(args) == 1:

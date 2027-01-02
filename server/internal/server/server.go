@@ -62,7 +62,7 @@ func wire() wiring {
 			BaseURL: url, Public: public, PasswordHash: os.Getenv("HIVESTASH_PASSWORD_HASH"),
 			Password:  os.Getenv("HIVESTASH_OWNER_PASSWORD"),
 			Database:  filepath.Join(state, strings.ToLower(mode)+".db"),
-			Tools:     Tools(db, socket, os.Getenv("HIVESTASH_ALERT_URL")),
+			Tools:     Tools(db, socket, os.Getenv("HIVESTASH_ALERT_URL"), filepath.Join(state, approvedSkills)),
 			NoteLimit: repository.NewHivestashDBReader(db).MaxBytes,
 		}
 		if !public {

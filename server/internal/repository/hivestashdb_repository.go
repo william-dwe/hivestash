@@ -22,7 +22,9 @@ import (
 type HivestashDBReader interface {
 	Docs() ([]entity.Document, error)
 	Raw() ([]entity.Document, error)
-	Skills() ([]entity.Document, error)
+	Skills() ([]entity.Document, error) // each SKILL.md as it is in the folder, for the owner
+	// CommittedSkills returns the skills as committed. Agents get only the approved ones.
+	CommittedSkills(ctx context.Context) ([]entity.Skill, error)
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
 	MaxBytes() (int64, error)  // the most one note may hold
 }
@@ -41,7 +43,13 @@ func (r hivestashDBReaderImpl) Skills() ([]entity.Document, error) { return vaul
 func (r hivestashDBReaderImpl) MaxBytes() (int64, error) { return maxBytes(r.dir) }
 
 func (r hivestashDBReaderImpl) OwnRules() (string, error) {
-	b, err := os.ReadFile(filepath.Join(r.dir, "AGENTS.md"))
+	// Every reading agent is shown this, so a link leading out of the database is not followed.
+	root, err := os.OpenRoot(r.dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	b, err := root.ReadFile("AGENTS.md")
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
@@ -75,6 +83,7 @@ type HivestashDBWriter interface {
 type hivestashDBWriterImpl struct {
 	dir  string
 	lock *os.File // held from OpenHivestashDBWriter to Close
+	env  []string // added to Git's environment
 }
 
 // OpenHivestashDBWriter opens the Git clone in dir for writing. It fails, and changes nothing,

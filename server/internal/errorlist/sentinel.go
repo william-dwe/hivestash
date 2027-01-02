@@ -13,6 +13,8 @@ var (
 	ErrEmptyQuery    = errors.New("give some words to find")
 	ErrNoSuchPage    = errors.New("no such page") // hidden and missing look the same
 	ErrNoSuchSection = errors.New("no such section")
+	ErrNoSuchSkill   = errors.New("no such skill") // hidden, unapproved, broken and missing look the same
+	ErrSkillChanged  = errors.New("the skill changed since it was shown")
 	ErrKnowledgeBase = errors.New("the knowledge base cannot be read")
 	ErrNoCommitter   = errors.New("the committer is not reachable")
 	ErrCommitFailed  = errors.New("could not save")

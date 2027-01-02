@@ -26,7 +26,7 @@ func TestKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	config := server.Config{BaseURL: "http://127.0.0.1:1", Password: "correct horse battery", Database: state,
-		Tools: server.Tools(db, filepath.Join(db, "none.sock"), "")}
+		Tools: server.Tools(db, filepath.Join(db, "none.sock"), "", "")}
 	mcp, err := server.NewRouter(config)
 	if err != nil {
 		t.Fatal(err)
