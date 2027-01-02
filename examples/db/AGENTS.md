@@ -37,7 +37,7 @@ Get a new id with `hivestash id`. An id never changes.
 ---
 id: <from hivestash id>
 title: Example
-type: concept            # source | concept | entity | project | decision | synthesis | log
+type: concept            # source | concept | entity | project | decision | preference | synthesis | log
 domain: <a domain from config>
 verification_status: unverified
 visibility: private

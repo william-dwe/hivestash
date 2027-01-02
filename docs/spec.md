@@ -91,7 +91,7 @@ hivestash-db/    private: my data and settings
 ```yaml
 id:                              # assigned once, never changes
 title:
-type: source | concept | entity | project | decision | synthesis | log
+type: source | concept | entity | project | decision | preference | synthesis | log
 subtype:                         # entity pages: person | organization | tool | product
 status:                          # optional: draft | active | paused | done | superseded | archived
 domain:                          # one of the domains listed in config
@@ -129,6 +129,7 @@ Page types:
 - **project:** ongoing work with a `status`. The goal is written in the page under a Goal heading, not as metadata.
 - **decision:** a choice, its reasons and rejected options
 - **synthesis:** an overview or comparison across pages
+- **preference:** a lasting fact about how the owner wants things done
 - **log:** what happened at a particular time (not the same as `log.md`)
 
 Use plain `[[links]]` by default. Typed relations, read as this page to target: `uses`, `part_of`, `depends_on`, `implements`, `supersedes`, `contradicts`.
