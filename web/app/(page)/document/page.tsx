@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { verify } from "@/actions";
 import Frame from "@/app/component/layout/frame";
-import Badges from "@/app/component/ui/badges";
+import Badges, { AssetBadge } from "@/app/component/ui/badges";
 import Confirm from "@/app/component/ui/confirm";
 import Icon from "@/app/component/ui/icons";
 import { api, listDocuments, type Page } from "@/lib";
@@ -52,6 +52,7 @@ export default async function Document({ searchParams }: { searchParams: Promise
       <div className="toolbar">
         <Link href={back}>← Back</Link>
         {wiki && <span className={verified ? "badge good" : "badge"}>{page.verification || "unverified"}</span>}
+        <AssetBadge asset={page.asset} />
         <Badges page={page} />
         <span className="grow" />
         <div className="segmented">

@@ -4,7 +4,9 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
+import type { Access } from "./app/(page)/keys/access-fields";
 import { problemFor, type Outcome, type Verb } from "./app/(page)/kb/skills/decision";
+import { outcomeFor, type Item, type Outcome as Assigned } from "./app/(page)/review/assign";
 import { api, signIn, COOKIE, UNREACHABLE } from "./lib";
 
 export async function login(form: FormData) {
@@ -25,29 +27,43 @@ export async function revoke(form: FormData) {
   revalidatePath("/keys");
 }
 
-// The dropdown's value is a permission, with "+sensitive" when sensitive notes are included.
-function chosen(value: string) {
-  const [permission, extra] = value.split("+");
-  return { permission, sensitive: extra === "sensitive" };
-}
+// What an agent may do, as the form has it. The server checks it all again.
+const access = (a: Access) => ({ roles: a.roles.map(String), assets: a.assets.map(String), sensitive: a.sensitive === true });
 
-export async function createKey(name: string, permission: string): Promise<{ key?: string; error?: string }> {
+export async function createKey(name: string, chosen: Access): Promise<{ key?: string; error?: string }> {
   try {
-    const res = await api<{ key: string }>("/keys", { name: String(name).trim(), ...chosen(String(permission)) });
+    const res = await api<{ key: string }>("/keys", { name: String(name).trim(), ...access(chosen) });
     revalidatePath("/keys");
     return { key: res?.key };
   } catch (e) {
     unstable_rethrow(e); // a redirect to sign-in must still happen
     if ((e as { digest?: string }).digest === UNREACHABLE) return { error: "Cannot reach Hivestash. Try again in a moment." };
-    return { error: "The key was not created. The name may be too long (60 characters, fewer with accents), or there are 100 keys already." };
+    return { error: "The key was not created. The name may be too long (60 characters, fewer with accents), there are 100 keys already, or an asset is no longer in the config." };
   }
 }
 
-export async function setPermission(form: FormData) {
-  await api("/permission", {
-    client: String(form.get("client") ?? ""), ...chosen(String(form.get("permission") ?? "")),
-  });
-  revalidatePath("/keys");
+export async function setAccess(client: string, chosen: Access): Promise<{ error?: string }> {
+  try {
+    await api("/permission", { client: String(client), ...access(chosen) });
+    revalidatePath("/keys");
+    return {};
+  } catch (e) {
+    unstable_rethrow(e);
+    if ((e as { digest?: string }).digest === UNREACHABLE) return { error: "Cannot reach Hivestash. Try again in a moment." };
+    return { error: "That could not be saved. The key may be revoked, or an asset is no longer in the config. Reload the page." };
+  }
+}
+
+// Gives every item the asset, or none of them.
+export async function assign(asset: string, items: Item[]): Promise<Assigned> {
+  try {
+    await api("/assign", { asset: String(asset), items: items.map(({ kind, path, version }) => ({ kind: String(kind), path: String(path), version: String(version) })) });
+    revalidatePath("/review");
+    return { ok: true };
+  } catch (e) {
+    unstable_rethrow(e);
+    return outcomeFor(/panel API (\d+)/.exec(String(e))?.[1], (e as { why?: string }).why);
+  }
 }
 
 export async function verify(form: FormData) {
@@ -65,7 +81,7 @@ export async function verify(form: FormData) {
 // A decision on a skill. The token stands for what the popup showed, so that nothing else is approved.
 const shown = (form: FormData) => ({ id: String(form.get("id") ?? ""), token: String(form.get("token") ?? "") });
 const bodies = {
-  approve: (form: FormData) => ({ ...shown(form), sensitive: form.get("sensitive") === "on" }),
+  approve: (form: FormData) => ({ ...shown(form), asset: String(form.get("asset") ?? ""), sensitive: form.get("sensitive") === "on" }),
   reject: shown,
   remove: (form: FormData) => ({ name: String(form.get("name") ?? "") }),
 };

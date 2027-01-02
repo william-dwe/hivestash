@@ -24,9 +24,15 @@
   let active = -1 // the one the arrow keys are on
   let open = false
 
-  const draw = () => {
+  let drawn = '' // the choice the chips show
+  // Only when the choice changes: leaving the box for a chip's button must not replace that button.
+  const drawChips = () => {
+    const chosen = boxes.filter((b) => b.checked)
+    const now = chosen.map((b) => b.value).join('\n')
+    if (now === drawn) return
+    drawn = now
     field.querySelectorAll('.chip').forEach((chip) => chip.remove())
-    for (const box of boxes.filter((b) => b.checked)) {
+    for (const box of chosen) {
       const chip = make('span', 'chip')
       const remove = make('button', '', { type: 'button', 'aria-label': 'Remove ' + box.value })
       remove.textContent = '×'
@@ -38,6 +44,9 @@
       chip.append(box.value, remove)
       field.insertBefore(chip, search)
     }
+  }
+  const draw = () => {
+    drawChips()
     const word = search.value.trim().toLowerCase()
     shown = boxes.filter((b) => b.value.toLowerCase().includes(word))
     active = Math.min(active, shown.length - 1)

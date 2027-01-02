@@ -6,6 +6,7 @@ import { useRouter, unstable_rethrow } from "next/navigation";
 import { createContext, startTransition, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { decideSkill } from "@/actions";
 import Confirm from "@/app/component/ui/confirm";
+import Select from "@/app/component/ui/select";
 import { useFeedback } from "@/app/component/ui/feedback";
 import { createDecision, errors, notice, words, type Phase, type Verb } from "./decision";
 import { Cancel } from "./review";
@@ -14,6 +15,7 @@ const DONE_MS = 750; // how long the green button stays before the popup closes
 
 const Context = createContext<{
   phase: Phase; returned: boolean; submit: (e: React.FormEvent<HTMLFormElement>) => void; again: (load: () => void) => void;
+  asset: string; choose: (asset: string) => void;
 } | null>(null);
 const useDecision = () => useContext(Context)!;
 
@@ -31,6 +33,7 @@ export function Decision({ name, neverApproved, children }: { name: string; neve
   const router = useRouter();
   const feedback = useFeedback();
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
+  const [asset, choose] = useState("");
   const [decision] = useState(() => createDecision(setPhase));
   const root = useRef<HTMLDivElement>(null);
   const here = useRef(true);
@@ -87,7 +90,7 @@ export function Decision({ name, neverApproved, children }: { name: string; neve
   }
 
   const again = (load: () => void) => { returned.current = true; decision.again(load); };
-  return <Context value={{ phase, returned: returned.current, submit, again }}><div ref={root} className="contents">{children}</div></Context>;
+  return <Context value={{ phase, returned: returned.current, submit, again, asset, choose }}><div ref={root} className="contents">{children}</div></Context>;
 }
 
 export function DecisionForm(props: React.ComponentProps<"form">) {
@@ -96,13 +99,14 @@ export function DecisionForm(props: React.ComponentProps<"form">) {
 
 // A button that decides. It shows its own progress and locks when another one was pressed.
 export function Press({ verb, className, children, ...props }: React.ComponentProps<"button"> & { verb: Verb }) {
-  const { phase } = useDecision();
+  const { phase, asset } = useDecision();
   const busy = useBusy();
+  const missing = verb === "approve" && asset === "";
   const mine = busy && "verb" in phase && phase.verb === verb;
   const done = mine && phase.at === "done";
   return (
     // The pressed one is not disabled, which would drop the focus; a second press is ignored.
-    <button {...props} data-verb={verb} className={done ? `${className} done` : className} disabled={busy && !mine} aria-disabled={mine || undefined}>
+    <button {...props} data-verb={verb} className={done ? `${className} done` : className} disabled={missing || (busy && !mine)} aria-disabled={mine || undefined}>
       {!mine ? children : done ? `✓ ${words[verb].done}` : <><span className="spin" aria-hidden="true" />{words[verb].working}</>}
     </button>
   );
@@ -112,6 +116,22 @@ export function Press({ verb, className, children, ...props }: React.ComponentPr
 export function Lock({ children }: { children: React.ReactNode }) {
   const at = useDecision().phase.at;
   return <fieldset disabled={at !== "idle"}>{children}</fieldset>;
+}
+
+// The asset of a skill, which the owner has to choose: nothing is chosen for them.
+export function AssetChoice({ assets }: { assets: string[] }) {
+  const { asset, choose } = useDecision();
+  return (
+    <label className="field asset-choice">Asset
+      <Select name="asset" required value={asset} onChange={(e) => choose(e.target.value)}>
+        <option value="">Choose an asset</option>
+        {assets.map((a) => <option key={a} value={a}>{a}</option>)}
+      </Select>
+      <small className="muted">
+        {assets.length > 0 ? "Only agents that hold it can load the skill." : "The config of your hivestash-db lists no assets. Add them there first."}
+      </small>
+    </label>
+  );
 }
 
 // The ways to decide on what is shown. After a failure that is out of date, so they go.
