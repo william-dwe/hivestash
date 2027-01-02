@@ -339,6 +339,7 @@ td.do { text-align: right; }
 .review fieldset { min-width: 0; }
 .buttons [data-verb] { min-width: 8.5rem; }
 .btn[aria-disabled=true] { cursor: default; }
+.btn.dim { opacity: .4; }
 .btn[aria-disabled=true]:active { transform: none; }
 .btn.done, .btn.done:hover { background: #047857; border-color: #047857; color: #fff; }
 .btn.done { animation: pop .3s; }

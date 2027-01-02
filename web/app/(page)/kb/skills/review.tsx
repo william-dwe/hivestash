@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Popup from "@/app/component/ui/popup";
-import { useBusy } from "./decide";
+import { useBusy, useReturned } from "./decide";
 
 // The popup of a review. It is open while the address says so.
 export function ReviewPopup({ label, children }: { label: string; children: React.ReactNode }) {
@@ -28,5 +28,6 @@ export function Gone() {
 
 // Closes the popup around it.
 export function Cancel({ label = "Cancel" }: { label?: string }) {
-  return <button type="button" className="btn secondary" disabled={useBusy()} onClick={(e) => e.currentTarget.closest("dialog")?.close()}>{label}</button>;
+  // autoFocus acts when the button appears anew, so Enter pressed again after Review again closes and decides nothing.
+  return <button type="button" autoFocus={useReturned()} className="btn secondary" disabled={useBusy()} onClick={(e) => e.currentTarget.closest("dialog")?.close()}>{label}</button>;
 }

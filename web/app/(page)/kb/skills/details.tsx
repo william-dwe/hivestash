@@ -53,6 +53,11 @@ export default function Details({ r }: { r: SkillReview }) {
             );
           })}
           <DecisionForm action={approveSkill} className="stack">
+            {/* Enter on the Sensitive box presses the form's first button. This one comes first and can never be
+                sent, as the empty required field fails it, so nothing happens. The real ones skip that check.
+                A disabled button would not do: Chromium passes over it to the next. */}
+            <button hidden />
+            <input required hidden />
             <input type="hidden" name="id" value={r.id} />
             <input type="hidden" name="token" value={r.token} />
             <Lock>
@@ -63,9 +68,9 @@ export default function Details({ r }: { r: SkillReview }) {
             </Lock>
             <Choices>
               <div className="buttons">
-                {r.kind !== "unapproved" && <Press verb="reject" className="btn danger" formAction={rejectSkill}>Reject</Press>}
+                {r.kind !== "unapproved" && <Press verb="reject" className="btn danger" formAction={rejectSkill} formNoValidate>Reject</Press>}
                 <Cancel />
-                <Press verb="approve" className="btn primary">Approve</Press>
+                <Press verb="approve" className="btn primary" formNoValidate>Approve</Press>
               </div>
             </Choices>
           </DecisionForm>

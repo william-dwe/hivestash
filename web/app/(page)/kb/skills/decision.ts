@@ -8,17 +8,18 @@ export const errors = {
   kept: "Nothing was changed: the skill's folder holds changes that are not committed, which this would destroy. Commit or discard them, then approve again.",
   keptremove: "Agents can no longer load the skill. No file was deleted: its folder holds changes that are not committed. Commit or discard them, then remove it again from its review.",
   failed: "That could not be saved. Check the list below before trying again.",
+  unknown: "It is not known whether that was saved. Check the list before trying again.",
 };
 export type Problem = keyof typeof errors;
 export type Outcome = { ok: true } | { ok: false; problem: Problem };
 
-// The status is the panel API's: null for its 404, undefined when it gave none.
+// The status is the panel API's: null for its 404, undefined when no answer came from it.
 export function problemFor(verb: Verb, status: string | null | undefined): Problem {
   if (status === null || status === "409") return "changed";
   if (status === "423") return verb === "remove" ? "keptremove" : "kept";
   // 502 is a decision that got half way.
   if (status === "502") return verb === "remove" ? "notdeleted" : "notrecorded";
-  return "failed";
+  return status === undefined ? "unknown" : "failed";
 }
 
 export const words = {
@@ -57,7 +58,7 @@ export function createDecision(changed: (p: Phase) => void = () => {}) {
         return true;
       }
       const problem = outcome?.problem;
-      to({ at: "failed", verb, problem: problem && Object.hasOwn(errors, problem) ? problem : "failed" });
+      to({ at: "failed", verb, problem: problem && Object.hasOwn(errors, problem) ? problem : "unknown" });
       return false;
     },
     again(load: () => void) {

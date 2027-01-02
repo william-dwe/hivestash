@@ -13,7 +13,7 @@ import { Cancel } from "./review";
 const DONE_MS = 750; // how long the green button stays before the popup closes
 
 const Context = createContext<{
-  phase: Phase; submit: (e: React.FormEvent<HTMLFormElement>) => void; again: (load: () => void) => void;
+  phase: Phase; returned: boolean; submit: (e: React.FormEvent<HTMLFormElement>) => void; again: (load: () => void) => void;
 } | null>(null);
 const useDecision = () => useContext(Context)!;
 
@@ -23,6 +23,9 @@ export function useBusy() {
   return at === "working" || at === "done";
 }
 
+// Whether the choices are back after Review again, which took the focused button away.
+export const useReturned = () => useContext(Context)?.returned ?? false;
+
 // One skill's decisions: all the buttons inside share it, so that only one thing happens.
 export function Decision({ name, neverApproved, children }: { name: string; neverApproved?: boolean; children: React.ReactNode }) {
   const router = useRouter();
@@ -31,6 +34,7 @@ export function Decision({ name, neverApproved, children }: { name: string; neve
   const [decision] = useState(() => createDecision(setPhase));
   const root = useRef<HTMLDivElement>(null);
   const here = useRef(true);
+  const returned = useRef(false); // Review again was pressed
 
   // The browser's Back button can take all this away while the answer is still out, and Next then
   // never delivers it. Say that it is not known rather than nothing.
@@ -57,7 +61,7 @@ export function Decision({ name, neverApproved, children }: { name: string; neve
           return await decideSkill(verb, form);
         } catch (err) {
           unstable_rethrow(err); // a redirect to sign-in must still happen
-          return { ok: false, problem: "failed" };
+          return { ok: false, problem: "unknown" };
         }
       });
     } catch {
@@ -67,7 +71,7 @@ export function Decision({ name, neverApproved, children }: { name: string; neve
       // With the popup gone, the reason goes where it can still be read.
       const failed = decision.phase();
       if (!here.current && failed.at === "failed") {
-        const what = failed.problem === "failed" ? "confirmed" : words[verb].done.toLowerCase();
+        const what = failed.problem === "unknown" ? "confirmed" : words[verb].done.toLowerCase();
         feedback.show({ title: `${name}: not ${what}`, detail: errors[failed.problem], bad: true });
       }
       return;
@@ -82,8 +86,8 @@ export function Decision({ name, neverApproved, children }: { name: string; neve
     if (!review) startTransition(() => router.refresh());
   }
 
-  const again = (load: () => void) => decision.again(load);
-  return <Context value={{ phase, submit, again }}><div ref={root} className="contents">{children}</div></Context>;
+  const again = (load: () => void) => { returned.current = true; decision.again(load); };
+  return <Context value={{ phase, returned: returned.current, submit, again }}><div ref={root} className="contents">{children}</div></Context>;
 }
 
 export function DecisionForm(props: React.ComponentProps<"form">) {
@@ -126,7 +130,9 @@ export function Failed() {
       <p className="alert" role="alert">{errors[phase.problem]}</p>
       <div className="buttons">
         <Cancel label="Close" />
-        <button type="button" autoFocus className="btn primary" disabled={loading} onClick={() => start(() => again(() => router.refresh()))}>
+        {/* Not disabled while it loads, which would drop the focus. */}
+        <button type="button" autoFocus className={loading ? "btn primary dim" : "btn primary"} aria-disabled={loading || undefined}
+          onClick={() => { if (!loading) start(() => again(() => router.refresh())); }}>
           Review again
         </button>
       </div>

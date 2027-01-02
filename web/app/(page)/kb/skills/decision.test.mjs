@@ -12,9 +12,15 @@ test("each outcome maps to its message", () => {
     assert.equal(problemFor(verb, "409"), "changed");
     assert.equal(problemFor(verb, "423"), remove ? "keptremove" : "kept");
     assert.equal(problemFor(verb, "502"), remove ? "notdeleted" : "notrecorded");
-    for (const status of ["400", "403", "429", "500", "503", undefined]) assert.equal(problemFor(verb, status), "failed");
+    for (const status of ["400", "403", "429", "500", "503"]) assert.equal(problemFor(verb, status), "failed");
+    assert.equal(problemFor(verb, undefined), "unknown"); // no answer at all
   }
-  for (const key of ["changed", "notrecorded", "notdeleted", "kept", "keptremove", "failed"]) assert.ok(errors[key], key);
+  for (const key of ["changed", "notrecorded", "notdeleted", "kept", "keptremove", "failed", "unknown"]) assert.ok(errors[key], key);
+});
+
+test("a lost answer does not claim that nothing was saved", () => {
+  assert.equal(errors.unknown, "It is not known whether that was saved. Check the list before trying again.");
+  assert.equal(errors.failed, "That could not be saved. Check the list below before trying again.");
 });
 
 test("success is worded for what was done", () => {
@@ -33,7 +39,8 @@ test("no success on any failure or unknown result", async () => {
     const d = createDecision();
     assert.equal(await d.run("approve", async () => answer), false, JSON.stringify(answer));
     assert.equal(d.phase().at, "failed", JSON.stringify(answer));
-    assert.ok(errors[d.phase().problem], JSON.stringify(answer));
+    // What does not say which problem it was is no answer.
+    assert.equal(d.phase().problem, answer?.problem ?? "unknown", JSON.stringify(answer));
   }
   const d = createDecision();
   await assert.rejects(d.run("approve", async () => { throw new Error("redirect"); }));
