@@ -1,11 +1,13 @@
 "use client";
 
-// A box to search the assets in and choose several. The consent page has the same one without
+// A box to search the assets in and choose several, or a single one. The consent page has the same one without
 // React: server/internal/handler/oauth/consent.js.
 import { useId, useRef, useState } from "react";
-import { matching, move, toggled } from "./asset";
+import { matching, move, only, toggled } from "./asset";
 
-export default function AssetPicker({ assets, chosen, onChange }: { assets: string[]; chosen: string[]; onChange: (chosen: string[]) => void }) {
+export default function AssetPicker({ assets, chosen, onChange, single = false, autoFocus }: {
+  assets: string[]; chosen: string[]; onChange: (chosen: string[]) => void; single?: boolean; autoFocus?: boolean;
+}) {
   const id = useId();
   const search = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
@@ -15,9 +17,9 @@ export default function AssetPicker({ assets, chosen, onChange }: { assets: stri
   const option = (i: number) => `${id}-${i}`;
 
   function toggle(asset: string) {
-    onChange(toggled(chosen, asset));
+    onChange((single ? only : toggled)(chosen, asset));
     setTyped("");
-    setActive(assets.indexOf(asset));
+    if (single) close(); else setActive(assets.indexOf(asset));
   }
   function goTo(i: number) {
     setOpen(true);
@@ -38,7 +40,7 @@ export default function AssetPicker({ assets, chosen, onChange }: { assets: stri
             <button type="button" aria-label={`Remove ${a}`} onClick={() => { onChange(toggled(chosen, a)); search.current?.focus(); }}>×</button>
           </span>
         ))}
-        <input ref={search} type="text" role="combobox" aria-label="Search assets" aria-autocomplete="list" aria-controls={id}
+        <input ref={search} type="text" role="combobox" aria-label="Search assets" autoFocus={autoFocus} aria-autocomplete="list" aria-controls={id}
           aria-expanded={open && shown.length > 0} aria-activedescendant={open && active >= 0 ? option(active) : undefined}
           placeholder="Search assets" autoComplete="off" autoCapitalize="none" spellCheck={false} value={typed}
           onChange={(e) => { setTyped(e.target.value); setOpen(true); setActive(e.target.value.trim() && matching(assets, e.target.value).length ? 0 : -1); }}
@@ -59,7 +61,7 @@ export default function AssetPicker({ assets, chosen, onChange }: { assets: stri
           }} />
       </div>
       {/* Pressing the mouse here leaves the focus in the box. */}
-      <ul id={id} role="listbox" aria-label="Assets" aria-multiselectable hidden={!open || shown.length === 0} className="combo-list" onMouseDown={(e) => e.preventDefault()}>
+      <ul id={id} role="listbox" aria-label="Assets" aria-multiselectable={!single} hidden={!open || shown.length === 0} className="combo-list" onMouseDown={(e) => e.preventDefault()}>
         {shown.map((a, i) => (
           <li key={a} id={option(i)} role="option" aria-selected={chosen.includes(a)} className={i === active ? "active" : undefined} onClick={() => toggle(a)}>{a}</li>
         ))}

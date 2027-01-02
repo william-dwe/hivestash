@@ -43,7 +43,7 @@ func namesKnown(f map[string]field) bool {
 // and title are a best guess for those who may see it; without one, the path and file name serve.
 func unreadable(rel, text string) entity.Document {
 	d := entity.Document{Path: rel, ID: rel, Title: strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel)),
-		Sensitive: true, Unreadable: true, NamesUnclear: true}
+		Sensitive: true, Unreadable: true}
 	if !utf8.ValidString(text) {
 		return d // not text, so nothing to show
 	}
@@ -104,7 +104,7 @@ func Docs(dir string) ([]entity.Document, error) {
 		docs = append(docs, entity.Document{Path: rel, ID: cmp.Or(f["id"].scalar, guess.ID), Title: cmp.Or(f["title"].scalar, guess.Title), Type: f["type"].scalar,
 			Domain: f["domain"].scalar, Status: f["status"].scalar, Verification: f["verification_status"].scalar,
 			Labels: f["labels"].list, Aliases: f["aliases"].list, Sensitive: sensitive,
-			Unreadable: sensitive && !namesKnown(f), NamesUnclear: !namesKnown(f), Asset: pageAsset(f, body, raw), Relations: relations, Text: string(b)})
+			Unreadable: sensitive && !namesKnown(f), Asset: pageAsset(f, body, raw), Relations: relations, Text: string(b)})
 	})
 	if err != nil {
 		return nil, err

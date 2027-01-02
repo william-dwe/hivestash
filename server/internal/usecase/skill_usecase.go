@@ -11,8 +11,8 @@ import (
 
 // Skills returns the approved skills this agent may know about.
 func (u *knowledgeUsecaseImpl) Skills(ctx context.Context, agent entity.Agent) ([]entity.Skill, error) {
-	if !agent.CanRead() {
-		return nil, errorlist.ErrCannotRead
+	if err := mayRead(agent, u.knowledge.Assets()); err != nil {
+		return nil, err
 	}
 	skills, err := u.knowledge.CommittedSkills(ctx)
 	if err != nil {

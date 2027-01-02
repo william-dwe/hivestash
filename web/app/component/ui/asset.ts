@@ -20,3 +20,6 @@ export function move(active: number, step: 1 | -1, count: number, open: boolean)
 export const matching = (assets: string[], typed: string) => assets.filter((a) => a.toLowerCase().includes(typed.trim().toLowerCase()));
 
 export const toggled = (chosen: string[], asset: string) => (chosen.includes(asset) ? chosen.filter((a) => a !== asset) : [...chosen, asset]);
+
+// The same where there can be only one.
+export const only = (chosen: string[], asset: string) => (chosen.includes(asset) ? [] : [asset]);

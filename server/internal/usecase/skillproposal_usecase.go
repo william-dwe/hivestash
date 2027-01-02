@@ -49,10 +49,13 @@ func NewSkillProposalUsecase(proposals repository.SkillProposalRepository, asset
 // Propose needs read and write. Its answer says nothing about the skills there already are,
 // some of which this agent may not see.
 func (u *skillProposalUsecaseImpl) Propose(agent entity.Agent, in SkillProposalInput) error {
-	if !agent.CanRead() || !agent.CanSave() {
+	known := u.assets.Assets()
+	if err := errors.Join(mayRead(agent, known), maySave(agent, known)); errors.Is(err, errorlist.ErrNoAsset) {
+		return errorlist.ErrNoAsset
+	} else if err != nil {
 		return errorlist.ErrCannotPropose
 	}
-	asset, err := assetFor(agent, u.assets.Assets(), in.Asset)
+	asset, err := assetFor(agent, known, in.Asset)
 	if err != nil {
 		return err
 	}

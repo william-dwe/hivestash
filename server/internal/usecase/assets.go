@@ -24,6 +24,37 @@ func maySee(agent entity.Agent, known []string, i item) bool {
 	return slices.Contains(heldAssets(agent, known), i.asset) && (!i.sensitive || agent.CanSeeSensitive())
 }
 
+// mayRead and maySave are asked before anything else. Without an asset an agent gets nothing at
+// all, not even the rules, whatever its roles are.
+func mayRead(agent entity.Agent, known []string) error {
+	if len(heldAssets(agent, known)) == 0 {
+		return errorlist.ErrNoAsset
+	}
+	if !agent.CanRead() {
+		return errorlist.ErrCannotRead
+	}
+	return nil
+}
+
+func maySave(agent entity.Agent, known []string) error {
+	if len(heldAssets(agent, known)) == 0 {
+		return errorlist.ErrNoAsset
+	}
+	if !agent.CanSave() {
+		return errorlist.ErrCannotSave
+	}
+	return nil
+}
+
+// widens reports whether moving something to an asset shows it to an agent that cannot see it
+// now. General counts always: it is what agents usually hold.
+func widens(agents []entity.Agent, known []string, now item, to string) bool {
+	then := item{asset: to, sensitive: now.sensitive}
+	return to == entity.AssetGeneral || slices.ContainsFunc(agents, func(a entity.Agent) bool {
+		return mayRead(a, known) == nil && maySee(a, known, then) && !maySee(a, known, now)
+	})
+}
+
 // heldAssets are the agent's assets that the database knows, in order.
 func heldAssets(agent entity.Agent, known []string) []string {
 	var held []string
@@ -41,8 +72,6 @@ func heldAssets(agent entity.Agent, known []string) []string {
 func assetFor(agent entity.Agent, known []string, asked string) (string, error) {
 	held := heldAssets(agent, known)
 	switch {
-	case len(held) == 0:
-		return "", errorlist.ErrNoAsset
 	case asked == "" && len(held) == 1:
 		return held[0], nil
 	case asked == "":

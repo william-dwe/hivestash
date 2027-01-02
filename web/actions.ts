@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import type { Access } from "./app/(page)/keys/access-fields";
 import { problemFor, type Outcome, type Verb } from "./app/(page)/kb/skills/decision";
-import { outcomeFor, type Item, type Outcome as Assigned } from "./app/(page)/review/assign";
+import { moveOutcome, outcomeFor, type Item, type Outcome as Assigned } from "./app/(page)/review/assign";
 import { api, signIn, COOKIE, UNREACHABLE } from "./lib";
 
 export async function login(form: FormData) {
@@ -54,15 +54,30 @@ export async function setAccess(client: string, chosen: Access): Promise<{ error
   }
 }
 
+const sendAssign = (asset: string, items: Item[]) =>
+  api("/assign", { asset: String(asset), items: items.map(({ kind, path, version }) => ({ kind: String(kind), path: String(path), version: String(version) })) });
+
 // Gives every item the asset, or none of them.
 export async function assign(asset: string, items: Item[]): Promise<Assigned> {
   try {
-    await api("/assign", { asset: String(asset), items: items.map(({ kind, path, version }) => ({ kind: String(kind), path: String(path), version: String(version) })) });
+    await sendAssign(asset, items);
     revalidatePath("/review");
     return { ok: true };
   } catch (e) {
     unstable_rethrow(e);
     return outcomeFor(/panel API (\d+)/.exec(String(e))?.[1], (e as { why?: string }).why);
+  }
+}
+
+// Moves one item to another asset, from its page.
+export async function moveItem(asset: string, item: Item): Promise<Assigned> {
+  try {
+    await sendAssign(asset, [item]);
+    revalidatePath("/document");
+    return { ok: true };
+  } catch (e) {
+    unstable_rethrow(e);
+    return moveOutcome(/panel API (\d+)/.exec(String(e))?.[1], (e as { why?: string }).why);
   }
 }
 

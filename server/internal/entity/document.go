@@ -10,8 +10,6 @@ type Document struct {
 	// Unreadable marks a file in wiki/ whose settings cannot be trusted, so its names may be unknown.
 	// It is always sensitive.
 	Unreadable bool
-	// NamesUnclear marks any page whose id, title and aliases may not be all it is known by.
-	NamesUnclear bool
 	// Asset is the one asset the document belongs to. It is empty, and only the owner sees the
 	// document, if that is missing or in doubt.
 	Asset string

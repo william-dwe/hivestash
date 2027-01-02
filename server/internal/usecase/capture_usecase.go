@@ -33,10 +33,11 @@ func NewCaptureUsecase(committer client.CommitterClient, alerts client.AlertClie
 }
 
 func (u *captureUsecaseImpl) Capture(ctx context.Context, agent entity.Agent, in CaptureInput) (string, error) {
-	if !agent.CanSave() {
-		return "", errorlist.ErrCannotSave
+	known := u.assets.Assets()
+	if err := maySave(agent, known); err != nil {
+		return "", err
 	}
-	asset, err := assetFor(agent, u.assets.Assets(), in.Asset)
+	asset, err := assetFor(agent, known, in.Asset)
 	if err != nil {
 		return "", err
 	}

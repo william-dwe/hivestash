@@ -229,6 +229,7 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 	assets := adminpanel.NewAssetHandler(usecase.NewAssetPanelUsecase(usecase.AssetPanelUsecaseConfig{
 		HivestashDBReader:       reader,
 		SkillApprovalRepository: approvals,
+		AgentRepository:         repository.NewAgentRepository(c.Database),
 		CommitterClient:         client.NewCommitterClient(c.Socket),
 	}))
 	panel := usecase.NewAdminPanelUsecase(usecase.AdminPanelUsecaseConfig{
@@ -260,6 +261,7 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 	mux.HandleFunc("POST /skill/remove", sessions.SignedIn(skills.Remove))
 	mux.HandleFunc("GET /assets", sessions.SignedIn(assets.Assets))
 	mux.HandleFunc("GET /unassigned", sessions.SignedIn(assets.Unassigned))
+	mux.HandleFunc("GET /move", sessions.SignedIn(assets.Movable))
 	mux.HandleFunc("POST /assign", sessions.SignedIn(assets.Assign))
 	mux.HandleFunc("GET /endpoint", sessions.SignedIn(agents.Endpoint(c.URL)))
 	return mux, nil

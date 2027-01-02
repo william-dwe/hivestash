@@ -21,9 +21,10 @@ type AssetChange struct {
 	Items []AssetItem `json:"items"`
 }
 
-// Unassigned is something without a valid asset, so that only the owner sees it. Reason says why
-// if it is not simply missing. Blocked means that its file has to be repaired first.
-type Unassigned struct {
+// AssetHolder is a page, note, original or approved skill. Its Document has the asset, empty if
+// there is no valid one, so that only the owner sees it; Reason then says why if it is not simply
+// missing. Blocked means that its file has to be repaired first.
+type AssetHolder struct {
 	AssetItem
 	Document Document
 	Reason   string

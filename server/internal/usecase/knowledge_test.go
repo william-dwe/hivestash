@@ -167,8 +167,8 @@ func TestDoubtfulNamesAreHidden(t *testing.T) {
 	}
 }
 
-// With every page readable, a link to a page nobody has written yet stays as it is.
-func TestOnlyHiddenNamesAreHidden(t *testing.T) {
+// A name nobody has used yet looks like a hidden one, also when every page can be read.
+func TestMissingNamesAreHiddenToo(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "wiki"), 0o700)
 	for name, text := range map[string]string{
@@ -183,7 +183,7 @@ func TestOnlyHiddenNamesAreHidden(t *testing.T) {
 	uc := usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{HivestashDBReader: repository.NewHivestashDBReader(dir)})
 	writeConfig(t, dir)
 	p, err := uc.Read(holding(entity.ScopeCapture), "open", "")
-	if err != nil || !strings.Contains(p.Text, "uses: [hidden, hidden, Later]") || !strings.Contains(p.Text, "[[Later]] [[hidden]]") {
+	if err != nil || !strings.Contains(p.Text, "uses: [hidden, hidden, hidden]") || !strings.Contains(p.Text, "[[hidden]] [[hidden]]") {
 		t.Error(err, p.Text)
 	}
 }

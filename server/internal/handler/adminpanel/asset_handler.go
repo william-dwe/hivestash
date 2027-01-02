@@ -10,7 +10,7 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/usecase"
 )
 
-// AssetHandler lists the assets and sorts what has none.
+// AssetHandler lists the assets and gives things one.
 type AssetHandler struct{ assets usecase.AssetPanelUsecase }
 
 // NewAssetHandler returns the handler.
@@ -43,6 +43,21 @@ func (h *AssetHandler) Unassigned(w http.ResponseWriter, r *http.Request) {
 			Sensitive: u.Document.Sensitive, Reason: u.Reason, Blocked: u.Blocked})
 	}
 	reply(w, out)
+}
+
+// Movable says what the page view needs to move one item to another asset.
+func (h *AssetHandler) Movable(w http.ResponseWriter, r *http.Request) {
+	item, targets, err := h.assets.Movable(r.Context(), r.URL.Query().Get("path"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, struct {
+		entity.AssetItem
+		Blocked bool                 `json:"blocked"`
+		Reason  string               `json:"reason,omitempty"`
+		Assets  []usecase.MoveTarget `json:"assets"`
+	}{item.AssetItem, item.Blocked, item.Reason, targets})
 }
 
 // Assign gives the selected items an asset. Why one cannot have it is for the owner to read.

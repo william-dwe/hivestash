@@ -15,6 +15,17 @@ export function outcomeFor(status: string | undefined, why?: string): Outcome {
   return { ok: false, stale: true, problem: "That could not be saved. Check the list before trying again." };
 }
 
+// The same for one item that is moved from its page.
+export function moveOutcome(status: string | undefined, why?: string): Outcome {
+  switch (status) {
+    case "422": return { ok: false, problem: `It was not moved. ${why ?? "It cannot have that asset."}` };
+    case "409": return { ok: false, stale: true, problem: "It was not moved: it changed after this page was loaded. Close this and look at it again." };
+    case "400": return { ok: false, stale: true, problem: "It was not moved: that asset is no longer in the config." };
+    case undefined: return { ok: false, stale: true, problem: "It is not known whether it was moved. Close this and look at its asset before trying again." };
+  }
+  return { ok: false, stale: true, problem: "It could not be moved. Close this and look at its asset before trying again." };
+}
+
 export const kinds = { wiki: "Wiki page", note: "Inbox note", raw: "Raw note", skill: "Skill" };
 export type Kind = keyof typeof kinds;
 export type Item = { kind: Kind; path: string; version: string };

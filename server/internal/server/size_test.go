@@ -81,10 +81,10 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 	if out, ok := save("eleven char"); ok || !strings.Contains(out, "at most 10 ") {
 		t.Error("after the change:", ok, out)
 	}
-	// A broken configuration stops saving. Searching still answers, though with no known asset it finds nothing.
+	// A broken configuration stops saving. No asset is known then, so that nothing is anybody's.
 	_, reader := agent(t, srv.URL, "capture", false)
 	put(t, db, "config", `{"domains":`)
-	if out, ok := call(t, srv.URL, reader, "search", map[string]any{"query": "small"}); !ok {
+	if out, ok := call(t, srv.URL, reader, "search", map[string]any{"query": "small"}); ok || !isNotSet(out) {
 		t.Error("search with a broken config:", out)
 	}
 	if out, ok := save("text"); ok {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matching, move, toggled, tone } from "./asset.ts";
+import { matching, move, only, toggled, tone } from "./asset.ts";
 
 test("general has its own colour, and a name keeps its colour", () => {
   assert.equal(tone("general"), "good");
@@ -25,4 +25,6 @@ test("searching and choosing", () => {
   assert.deepEqual(matching(all, "x"), []);
   assert.deepEqual(toggled(["general"], "client_1"), ["general", "client_1"]);
   assert.deepEqual(toggled(["general", "client_1"], "general"), ["client_1"]);
+  assert.deepEqual(only(["general"], "client_1"), ["client_1"]);
+  assert.deepEqual(only(["client_1"], "client_1"), []);
 });

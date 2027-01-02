@@ -14,6 +14,8 @@ export type Page = {
 };
 // What the owner has to give an asset. A blocked one has to be repaired in its file first.
 export type Unassigned = { kind: Kind; path: string; version: string; id: string; title: string; sensitive: boolean; reason?: string; blocked: boolean };
+// What the page view needs to move an item. Wider: an agent that cannot see it now then will.
+export type Movable = { kind: Kind; path: string; version: string; blocked: boolean; reason?: string; assets: { name: string; wider: boolean }[] };
 export type WaitingSkill = { id: string; name: string; description: string; kind: "new" | "update" | "unapproved"; from?: string; proposed?: string };
 export type SkillList = { waiting: WaitingSkill[]; skills: { name: string; description: string; date?: string; sensitive: boolean; asset?: string }[] };
 export type SkillReview = WaitingSkill & {

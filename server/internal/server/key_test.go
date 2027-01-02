@@ -59,7 +59,7 @@ func TestKeys(t *testing.T) {
 	if code, _ := do(panel, "POST", "/keys", session, `{"name":"x","permission":"root"}`); code != 400 {
 		t.Error("made a key with an unknown permission:", code)
 	}
-	code, out := do(panel, "POST", "/keys", session, `{"name":"writer","permission":"save"}`)
+	code, out := do(panel, "POST", "/keys", session, `{"name":"writer","roles":["writer"],"assets":["general"]}`)
 	if code != 200 || json.Unmarshal([]byte(out), &in) != nil || in.Key == "" {
 		t.Fatal(code, out)
 	}

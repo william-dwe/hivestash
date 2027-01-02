@@ -1,7 +1,6 @@
 package usecase
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -53,75 +52,53 @@ func NewKnowledgeUsecase(c KnowledgeUsecaseConfig) KnowledgeUsecase {
 	return &knowledgeUsecaseImpl{c.HivestashDBReader, c.SearchIndexRepository, c.Rules, c.EarlierRules, c.SkillApprovals}
 }
 
-// visible returns the docs this agent may know about, with links to hidden ones removed.
+// visible returns the docs this agent may know about, with links to anything else removed.
 func (u *knowledgeUsecaseImpl) visible(agent entity.Agent) ([]entity.Document, error) {
 	all, err := u.knowledge.Docs()
 	if err != nil {
 		return nil, errorlist.ErrKnowledgeBase
 	}
 	known := u.knowledge.Assets()
-	n := names{hidden: map[string]bool{}, open: map[string]bool{}}
+	names := openNames{}
 	var out []entity.Document
 	for _, d := range all {
-		into := n.hidden
-		if maySee(agent, known, item{asset: d.Asset, sensitive: d.Sensitive}) {
-			out = append(out, d)
-			into = n.open
-		} else {
-			n.unsure = n.unsure || d.NamesUnclear
+		if !maySee(agent, known, item{asset: d.Asset, sensitive: d.Sensitive}) {
+			continue
 		}
+		out = append(out, d)
 		stem := strings.TrimSuffix(filepath.Base(d.Path), ".md")
 		for _, name := range append([]string{d.ID, d.Title, stem}, d.Aliases...) {
 			if name != "" {
-				into[strings.ToLower(name)] = true
+				names[strings.ToLower(name)] = true
 			}
 		}
 	}
 	for i := range out {
-		out[i].Text = redact(out[i], n)
+		out[i].Text = redact(out[i], names)
 	}
 	return out, nil
 }
 
-// names are what the pages and notes are known by, in lower case.
-type names struct {
-	hidden, open map[string]bool
-	unsure       bool // some hidden page may have names that are not known
-}
+// openNames are what the pages and notes an agent may see are known by, in lower case. Every other
+// name is hidden, whether something has it or not: telling the two apart would say which names
+// exist where the agent may not look.
+type openNames map[string]bool
 
-// hides reports whether a link to name must not be shown. A name that an open page has says
-// nothing of a hidden page with the same one. A note's text comes from an agent, which could
-// otherwise write a name and read back whether a hidden page has it, so there every name
-// without an open page is hidden.
-func (n names) hides(name string, inbox bool) bool {
-	name = strings.ToLower(strings.TrimSpace(name))
-	return !n.open[name] && (inbox || n.unsure || n.hidden[name])
-}
-
-// hidesTarget is hides for a relation, which may hold more than a name, such as "Name#Part".
-func (n names) hidesTarget(target string) bool {
+// hides reports whether a link or relation to target must not be shown. A target may say which
+// part of a page it means, as in "Name#Part".
+func (n openNames) hides(target string) bool {
 	target = strings.ToLower(strings.TrimSpace(target))
-	if n.open[target] {
-		return false
-	}
-	if n.unsure {
-		return true
-	}
-	for name := range n.hidden {
-		if strings.Contains(target, name) {
-			return true
-		}
-	}
-	return false
+	name, _, _ := strings.Cut(target, "#")
+	return !n[target] && !n[strings.TrimSpace(name)]
 }
 
-func redact(d entity.Document, n names) string {
+func redact(d entity.Document, names openNames) string {
 	text := d.Text
 	if !d.Inbox {
 		text = strings.ReplaceAll(text, "\r\n", "\n") // as pages are parsed
 	}
 	text = linkRe.ReplaceAllStringFunc(text, func(l string) string {
-		if n.hides(linkRe.FindStringSubmatch(l)[1], d.Inbox) {
+		if names.hides(linkRe.FindStringSubmatch(l)[1]) {
 			return "[[hidden]]"
 		}
 		return l
@@ -140,7 +117,7 @@ func redact(d entity.Document, n names) string {
 			targets[i] = regexp.QuoteMeta(t)
 		}
 		relations = regexp.MustCompile(strings.Join(targets, "|")).ReplaceAllStringFunc(relations, func(t string) string {
-			if n.hidesTarget(t) {
+			if names.hides(t) {
 				return "hidden"
 			}
 			return t
@@ -151,8 +128,8 @@ func redact(d entity.Document, n names) string {
 }
 
 func (u *knowledgeUsecaseImpl) Rules(agent entity.Agent) (string, error) {
-	if !agent.CanRead() {
-		return "", errorlist.ErrCannotRead
+	if err := mayRead(agent, u.knowledge.Assets()); err != nil {
+		return "", err
 	}
 	own, err := u.knowledge.OwnRules()
 	if err != nil {
@@ -165,12 +142,12 @@ func (u *knowledgeUsecaseImpl) Rules(agent entity.Agent) (string, error) {
 		rules += "\n# The owner's additions and overrides\n\n" + own
 	}
 	held := strings.Join(heldAssets(agent, u.knowledge.Assets()), ", ")
-	return strings.TrimRight(rules, "\n") + "\n\n# This connection\n\nAssets this connection holds: " + cmp.Or(held, "none") + "\n", nil
+	return strings.TrimRight(rules, "\n") + "\n\n# This connection\n\nAssets this connection holds: " + held + "\n", nil
 }
 
 func (u *knowledgeUsecaseImpl) Search(ctx context.Context, agent entity.Agent, query string, f entity.Filter) ([]entity.Hit, error) {
-	if !agent.CanRead() {
-		return nil, errorlist.ErrCannotRead
+	if err := mayRead(agent, u.knowledge.Assets()); err != nil {
+		return nil, err
 	}
 	if len(strings.Fields(query)) == 0 {
 		return nil, errorlist.ErrEmptyQuery
@@ -184,8 +161,8 @@ func (u *knowledgeUsecaseImpl) Search(ctx context.Context, agent entity.Agent, q
 }
 
 func (u *knowledgeUsecaseImpl) Read(agent entity.Agent, page, name string) (entity.Page, error) {
-	if !agent.CanRead() {
-		return entity.Page{}, errorlist.ErrCannotRead
+	if err := mayRead(agent, u.knowledge.Assets()); err != nil {
+		return entity.Page{}, err
 	}
 	docs, err := u.visible(agent)
 	if err != nil {

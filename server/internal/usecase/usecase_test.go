@@ -112,8 +112,11 @@ func TestCaptureUsecase(t *testing.T) {
 	repo := &committer{}
 	uc := usecase.NewCaptureUsecase(repo, &alerts{}, general{})
 	in := usecase.CaptureInput{Text: "t", Source: "s"}
-	if _, err := uc.Capture(context.Background(), entity.Agent{ClientID: "c"}, in); !errors.Is(err, errorlist.ErrCannotSave) {
+	if _, err := uc.Capture(context.Background(), entity.Agent{ClientID: "c", Assets: []string{"general"}}, in); !errors.Is(err, errorlist.ErrCannotSave) {
 		t.Error("saved without a scope:", err)
+	}
+	if _, err := uc.Capture(context.Background(), entity.Agent{ClientID: "c", Roles: []string{entity.RoleWriter}}, in); !errors.Is(err, errorlist.ErrNoAsset) {
+		t.Error("saved without an asset:", err)
 	}
 	agent := entity.Agent{ClientID: "c", Name: "Agent", Roles: []string{entity.RoleWriter}, Assets: []string{"general"}}
 	if _, err := uc.Capture(context.Background(), agent, in); err != nil || !repo.got.Sensitive || repo.got.Author != "Agent (c)" {

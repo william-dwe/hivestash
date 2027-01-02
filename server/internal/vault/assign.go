@@ -15,15 +15,15 @@ import (
 	"github.com/william-dwe/hivestash/server/internal/entity"
 )
 
-// ErrStale says that an item is not, or no longer, without an asset in the version given.
+// ErrStale says that an item is not, or no longer, there in the version given.
 var ErrStale = errors.New("the item changed since it was shown")
 
 // Edit is a new text for a file that must still have the version Base, or not exist if that is "".
 type Edit struct{ Path, Base, Text string }
 
-// sortable is one item without an asset, and what it takes to give it one.
+// sortable is one item and what it takes to give it an asset.
 type sortable struct {
-	entity.Unassigned
+	entity.AssetHolder
 	title  string
 	file   string // what an asset is written into
 	text   string // that file, "" if there is none
@@ -31,22 +31,17 @@ type sortable struct {
 	body   string
 }
 
-// Unassigned returns the pages, notes and originals that have no valid asset.
-func Unassigned(dir string) ([]entity.Unassigned, error) {
-	known := Assets(dir)
-	raw, err := rawMetas(dir)
-	if err != nil {
-		return nil, err
-	}
-	found, err := unsorted(dir, known, raw)
-	out := make([]entity.Unassigned, len(found))
+// AssetHolders returns the pages, notes and originals.
+func AssetHolders(dir string) ([]entity.AssetHolder, error) {
+	found, err := sortables(dir, Assets(dir))
+	out := make([]entity.AssetHolder, len(found))
 	for i, s := range found {
-		out[i] = s.Unassigned
+		out[i] = s.AssetHolder
 	}
 	return out, err
 }
 
-func unsorted(dir string, known []string, raw map[string]Meta) ([]sortable, error) {
+func sortables(dir string, known []string) ([]sortable, error) {
 	docs, err := Docs(dir)
 	if err != nil {
 		return nil, err
@@ -57,9 +52,6 @@ func unsorted(dir string, known []string, raw map[string]Meta) ([]sortable, erro
 	}
 	var out []sortable
 	for _, d := range append(docs, originals...) {
-		if slices.Contains(known, d.Asset) {
-			continue
-		}
 		s := sortable{title: d.Title}
 		s.Document, s.Path = d, d.Path
 		switch {
@@ -101,6 +93,9 @@ func unsorted(dir string, known []string, raw map[string]Meta) ([]sortable, erro
 		}
 		if err != nil {
 			return nil, err
+		}
+		if slices.Contains(known, d.Asset) && !s.Blocked {
+			s.Reason = ""
 		}
 		if s.Blocked && s.Reason == "" {
 			s.Reason = "Its " + metaSuffix + " file cannot be read. Repair it first"
@@ -172,7 +167,7 @@ func Assign(dir string, change entity.AssetChange) ([]Edit, error) {
 	if err != nil {
 		return nil, err
 	}
-	found, err := unsorted(dir, known, raw)
+	found, err := sortables(dir, known)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +233,7 @@ func badSource(f map[string]field, body, asset string, raw map[string]Meta) stri
 			switch from := raw[id].Asset(); from {
 			case asset, entity.AssetGeneral:
 			case "":
-				return fmt.Sprintf("cites source %s, which has no asset yet. Select both, or assign the source first", id[:16])
+				return fmt.Sprintf("cites source %s, which has no asset yet. Assign the source first, or both together on the Review page", id[:16])
 			default:
 				return fmt.Sprintf("cites source %s of %s, so it cannot belong to %s", id[:16], from, asset)
 			}
@@ -274,10 +269,15 @@ func leavesPagesWhole(dir string, known []string, before, after map[string]Meta,
 		}
 		for _, ref := range cited(f, body) {
 			for _, id := range matches(after, ref) {
-				if now := after[id].Asset(); changed[id] && now != says && now != entity.AssetGeneral {
-					return fmt.Errorf("%q says %s and cites source %s, which cannot then belong to %s. Select the page too, or choose %s",
-						d.Title, says, id[:16], now, says)
+				now := after[id].Asset()
+				if !changed[id] || now == says || now == entity.AssetGeneral {
+					continue
 				}
+				if before[id].Asset() != "" {
+					return fmt.Errorf("%q says %s and cites it, so it can only belong to %s", d.Title, says, orGeneral(says))
+				}
+				return fmt.Errorf("%q says %s and cites source %s, which cannot then belong to %s. Select the page too, or choose %s",
+					d.Title, says, id[:16], now, says)
 			}
 		}
 	}

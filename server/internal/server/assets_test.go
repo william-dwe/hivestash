@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -13,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/william-dwe/hivestash/server/internal/repository"
 	"github.com/william-dwe/hivestash/server/internal/server"
@@ -288,6 +291,107 @@ func TestAgentFindsOnlyItsOwnAssets(t *testing.T) {
 	}
 }
 
+// isNotSet reports whether a tool said that the owner has to set the connection's assets. It may
+// name none.
+func isNotSet(out string) bool {
+	return strings.Contains(out, "assets of this connection are not set") && strings.Contains(out, "owner") &&
+		!strings.Contains(out, "general") && !strings.Contains(out, "client_")
+}
+
+func toolNames(t *testing.T, base string, tok map[string]any) (names []string) {
+	t.Helper()
+	ctx := context.Background()
+	s, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint: base + "/mcp", DisableStandaloneSSE: true, HTTPClient: &http.Client{Transport: bearer(tok["access_token"].(string))}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	res, err := s.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		names = append(names, tool.Name)
+	}
+	return names
+}
+
+// Every tool there is refuses, so that a new one cannot be forgotten.
+func TestNoToolWorksUntilAssetsAreSet(t *testing.T) {
+	l := assetLibrary(t)
+	_, signedIn := l.signIn("capture", true)
+	gone := l.key(`{"name":"gone","roles":["reader","writer"],"assets":["client_2"]}`)
+	write(t, l.db, "config", strings.Replace(threeAssets, `,"client_2"`, "", 1))
+	good := map[string]map[string]any{
+		"get_rules": nil, "list_skills": nil, "search": {"query": "lighthouse"}, "read_page": {"page": "c0id"}, "get_skill": {"name": "common-skill"},
+		"capture":       {"text": "a made-up walrus", "source": "chat", "sensitivity": "normal", "asset": "general"},
+		"propose_skill": proposal("walrus-care", map[string]any{"asset": "general"}),
+	}
+	before := l.commits()
+	for who, tok := range map[string]map[string]any{
+		"old key": l.key(`{"name":"old","permission":"capture","sensitive":true}`), "sign-in": signedIn, "asset is gone": gone,
+		"reader": l.key(`{"name":"r","roles":["reader"]}`), "writer": l.key(`{"name":"w","roles":["writer"]}`),
+	} {
+		tools := toolNames(t, l.base, tok)
+		if len(tools) != len(good) {
+			t.Fatal("the tools changed; add the new one here:", tools)
+		}
+		for _, tool := range tools {
+			if out, ok := everything(t, l.base, tok, tool, good[tool]); ok || !isNotSet(out) {
+				t.Errorf("%s, %s: %v %s", who, tool, ok, out)
+			}
+		}
+	}
+	if l.commits() != before || len(l.skills().Waiting) != 0 {
+		t.Error("something was saved")
+	}
+}
+
+// An agent cannot learn which names exist elsewhere: a link or relation to what it may not see and
+// one to nothing at all look the same, in its own notes and in the pages it can read.
+func TestHiddenAndMissingNamesLookTheSame(t *testing.T) {
+	l := assetLibrary(t)
+	for _, name := range []string{"broken", "listed"} { // names that are not known hide every other one too
+		if err := os.Remove(filepath.Join(l.db, "wiki/projects", name+".md")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, l.db, "wiki/projects/hush.md", strings.Replace(assetPage("h1id", "Hush Plan", "client_1", "aliases: [Hush Book]\n", "x"), "sensitivity: normal", "sensitivity: sensitive", 1))
+	tok := l.key(`{"name":"k","roles":["reader","writer"],"assets":["general","client_1"]}`)
+	reads := func(page string) string {
+		t.Helper()
+		out, ok := everything(t, l.base, tok, "read_page", map[string]any{"page": page})
+		if !ok {
+			t.Fatal(page, out)
+		}
+		_, out, _ = strings.Cut(out, "\nversion: ")
+		_, out, _ = strings.Cut(out, "\n") // the version follows from the text
+		return out
+	}
+	guess := func(name string) (note, page string) {
+		t.Helper()
+		text := "see [[" + name + "]], [[ " + strings.ToUpper(name) + "#Part|label]] and [[Common]]"
+		out, ok := everything(t, l.base, tok, "capture", map[string]any{"text": text, "source": "chat", "sensitivity": "normal", "asset": "client_1"})
+		if !ok {
+			t.Fatal(out)
+		}
+		write(t, l.db, "wiki/projects/guess.md", assetPage("g1id", "Guess", "general",
+			"relations:\n  uses: ["+name+", \""+name+"#Part\", Common, \"Common#Part\"]\n  part_of: ["+name+"]\n", text))
+		return reads(strings.TrimSpace(strings.TrimPrefix(out, "Saved as "))), reads("g1id")
+	}
+	note, page := guess("Never Written")
+	if !strings.Contains(note, "see [[hidden]], [[hidden]] and [[Common]]") || !strings.Contains(page, "see [[hidden]], [[hidden]] and [[Common]]") ||
+		!strings.Contains(page, `uses: [hidden, "hidden", Common, "Common#Part"]`) {
+		t.Error("missing:", note, page)
+	}
+	for _, name := range []string{"Beta Plan", "beta book", "beta-file", "b2id", "n-beta", "Quokka Unsorted", "Quokka Missing", "Hush Plan", "Hush Book", "client_2"} {
+		if n, p := guess(name); n != note || p != page {
+			t.Errorf("%s can be told from a name that does not exist:\n%s\n%s", name, n, p)
+		}
+	}
+}
+
 // Without a list of assets that can be read, nothing is anybody's.
 func TestNoKnownAssetsShowsNothing(t *testing.T) {
 	l := assetLibrary(t)
@@ -308,8 +412,8 @@ func TestNoKnownAssetsShowsNothing(t *testing.T) {
 		search, _ := everything(t, l.base, tok, "search", map[string]any{"query": "lighthouse"})
 		skills, _ := everything(t, l.base, tok, "list_skills", nil)
 		rules, _ := everything(t, l.base, tok, "get_rules", nil)
-		if !strings.Contains(search, "No matches.") || !strings.Contains(skills, "No skills.") || !strings.Contains(rules, "Assets this connection holds: none") {
-			t.Error(what, search, skills)
+		if !isNotSet(search) || !isNotSet(skills) || !isNotSet(rules) {
+			t.Error(what, search, skills, rules)
 		}
 		if out, ok := everything(t, l.base, tok, "propose_skill", proposal("walrus-care", map[string]any{"asset": "client_1"})); ok {
 			t.Error(what, "proposed:", out)
@@ -371,7 +475,7 @@ func TestKeyInput(t *testing.T) {
 	// What today's web app sends still works, and grants no asset.
 	old := l.key(`{"name":"old","permission":"capture","sensitive":true}`)
 	id := shows("old", "capture sensitive", "reader writer", "")
-	if out, _ := everything(t, l.base, old, "search", map[string]any{"query": "lighthouse"}); !strings.Contains(out, "No matches.") {
+	if out, _ := everything(t, l.base, old, "search", map[string]any{"query": "lighthouse"}); !isNotSet(out) {
 		t.Error("an old input gave access:", out)
 	}
 	if out, ok := capture(t, l.base, old); ok {
@@ -440,9 +544,8 @@ func TestOldKeysGainNothing(t *testing.T) {
 	check()
 	for scope, role := range roles {
 		tok := map[string]any{"access_token": "hsk_" + scope}
-		out, ok := everything(t, srv.URL, tok, "search", map[string]any{"query": "lighthouse"})
-		if ok != strings.Contains(role, "reader") || ok && !strings.Contains(out, "No matches.") {
-			t.Error(scope, "search:", out)
+		if out, ok := everything(t, srv.URL, tok, "search", map[string]any{"query": "lighthouse"}); ok || !isNotSet(out) {
+			t.Error(scope, role, "search:", out)
 		}
 		if out, ok := capture(t, srv.URL, tok); ok {
 			t.Error(scope, "saved:", out)
@@ -468,7 +571,8 @@ func TestSignInAssets(t *testing.T) {
 	l := &library{t: t, db: db, base: p.base}
 	holds := func(tok map[string]any, want string) {
 		t.Helper()
-		if out, _ := everything(t, p.base, tok, "get_rules", nil); !strings.Contains(out, "Assets this connection holds: "+want+"\n") {
+		out, _ := everything(t, p.base, tok, "get_rules", nil)
+		if want == "none" && !isNotSet(out) || want != "none" && !strings.Contains(out, "Assets this connection holds: "+want+"\n") {
 			t.Error("want", want, out[max(0, len(out)-200):])
 		}
 	}
@@ -572,7 +676,7 @@ func TestSigningInNamesNoAsset(t *testing.T) {
 	if status != 200 {
 		t.Fatal(tok)
 	}
-	if out, _ := everything(t, l.base, tok, "get_rules", nil); !strings.Contains(out, "holds: none") {
+	if out, _ := everything(t, l.base, tok, "get_rules", nil); !isNotSet(out) {
 		t.Error("the app chose its own asset:", out)
 	}
 }

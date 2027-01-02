@@ -45,10 +45,11 @@ func TestEarlierRulesAreNoAdditions(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(c.own), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		writeConfig(t, dir)
 		uc := usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{HivestashDBReader: repository.NewHivestashDBReader(dir),
 			Rules: templates.Agents, EarlierRules: templates.EarlierAgents})
 		got, err := uc.Rules(holding(entity.ScopeRead))
-		got = strings.Replace(got, "\n# This connection\n\nAssets this connection holds: none\n", "", 1) // there is no config here
+		got = strings.Replace(got, "\n# This connection\n\nAssets this connection holds: general\n", "", 1)
 		if err != nil || strings.HasPrefix(got, templates.Agents) == false || (got != templates.Agents) != c.added {
 			t.Error(name, err, len(got))
 		}

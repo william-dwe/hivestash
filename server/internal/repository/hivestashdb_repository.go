@@ -30,8 +30,8 @@ type HivestashDBReader interface {
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
 	MaxBytes() (int64, error)  // the most one note may hold
 	Assets() []string          // the assets its config lists; none if that cannot be read
-	// Unassigned returns the pages, notes and originals without a valid asset.
-	Unassigned() ([]entity.Unassigned, error)
+	// AssetHolders returns the pages, notes and originals, as what the owner can give an asset.
+	AssetHolders() ([]entity.AssetHolder, error)
 }
 
 type hivestashDBReaderImpl struct{ dir string }
@@ -47,8 +47,8 @@ func (r hivestashDBReaderImpl) MaxBytes() (int64, error) { return maxBytes(r.dir
 
 func (r hivestashDBReaderImpl) Assets() []string { return vault.Assets(r.dir) }
 
-func (r hivestashDBReaderImpl) Unassigned() ([]entity.Unassigned, error) {
-	return vault.Unassigned(r.dir)
+func (r hivestashDBReaderImpl) AssetHolders() ([]entity.AssetHolder, error) {
+	return vault.AssetHolders(r.dir)
 }
 
 func (r hivestashDBReaderImpl) OwnRules() (string, error) {
