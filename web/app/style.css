@@ -334,3 +334,30 @@ td.do { text-align: right; }
   td.do { margin-left: auto; }
 }
 @media (max-width: 22rem) { .find form > svg { display: none; } }
+/* What came of a decision on a skill: on the button, at the bottom of the page and on the row. */
+.contents { display: contents; }
+.review fieldset { min-width: 0; }
+.buttons [data-verb] { min-width: 8.5rem; }
+.btn[aria-disabled=true] { cursor: default; }
+.btn[aria-disabled=true]:active { transform: none; }
+.btn.done, .btn.done:hover { background: #047857; border-color: #047857; color: #fff; }
+.btn.done { animation: pop .3s; }
+@keyframes pop { 50% { transform: scale(1.07); } }
+.spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+.toasts { position: fixed; z-index: 20; inset: auto 1rem 1.1rem; display: grid; justify-items: center; pointer-events: none; }
+.toast { display: flex; align-items: center; gap: .65rem; max-width: 100%; padding: .7rem 1rem; border-radius: 14px; overflow-wrap: anywhere;
+  background: #171717; color: #fff; border: 1px solid rgb(255 255 255 / .16); box-shadow: 0 14px 34px -12px rgb(0 0 0 / .5); animation: up .25s; }
+.toast > div { min-width: 0; }
+.toast i { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; background: #6b7280; font: 700 13px/1 system-ui; }
+.toast.good i { background: #047857; }
+.toast.bad i { background: #b91c1c; }
+.toast small { display: block; color: #c4c4c4; font-size: 12px; }
+@keyframes up { from { opacity: 0; transform: translateY(12px); } }
+tr.fresh { animation: fresh 3s ease-out; }
+@keyframes fresh { 0%, 45% { background: color-mix(in srgb, var(--green) 18%, transparent); } }
+@media (max-width: 35rem) { .review .buttons .btn { flex: 1 1 6rem; } }
+@media (prefers-reduced-motion: reduce) {
+  .spin, .btn.done, .toast { animation: none; }
+  tr.fresh { animation-timing-function: steps(1, end); } /* lit, then not: nothing fades */
+}

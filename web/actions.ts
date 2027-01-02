@@ -4,6 +4,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { problemFor, type Outcome, type Verb } from "./app/(page)/kb/skills/decision";
 import { api, signIn, COOKIE, UNREACHABLE } from "./lib";
 
 export async function login(form: FormData) {
@@ -62,29 +63,39 @@ export async function verify(form: FormData) {
 }
 
 // A decision on a skill. The token stands for what the popup showed, so that nothing else is approved.
-async function decide(route: "approve" | "reject" | "remove", body: object) {
-  let failed = "";
+const shown = (form: FormData) => ({ id: String(form.get("id") ?? ""), token: String(form.get("token") ?? "") });
+const bodies = {
+  approve: (form: FormData) => ({ ...shown(form), sensitive: form.get("sensitive") === "on" }),
+  reject: shown,
+  remove: (form: FormData) => ({ name: String(form.get("name") ?? "") }),
+};
+
+// Says what came of it and changes nothing on the page, so that the popup is still there to show it.
+export async function decideSkill(verb: Verb, form: FormData): Promise<Outcome> {
+  if (!Object.hasOwn(bodies, verb)) return { ok: false, problem: "failed" }; // anybody signed in can call this
   try {
-    if ((await api(`/skill/${route}`, body)) === null) failed = "changed";
+    if ((await api(`/skill/${verb}`, bodies[verb](form))) !== null) return { ok: true };
+    return { ok: false, problem: problemFor(verb, null) };
   } catch (e) {
     unstable_rethrow(e);
-    const status = /panel API (\d+)/.exec(String(e))?.[1];
-    // 502 is a decision that got half way.
-    failed = status === "423" ? (route === "remove" ? "keptremove" : "kept") : status === "409" ? "changed" : status === "502" ? (route === "remove" ? "notdeleted" : "notrecorded") : "failed";
+    return { ok: false, problem: problemFor(verb, /panel API (\d+)/.exec(String(e))?.[1]) };
   }
-  redirect(failed ? `/kb/skills?error=${failed}` : "/kb/skills");
 }
 
-const shown = (form: FormData) => ({ id: String(form.get("id") ?? ""), token: String(form.get("token") ?? "") });
+// The same for a form posted without JavaScript, which can only be told through the address.
+async function decide(verb: Verb, form: FormData) {
+  const outcome = await decideSkill(verb, form);
+  redirect(outcome.ok ? "/kb/skills" : `/kb/skills?error=${outcome.problem}`);
+}
 
 export async function approveSkill(form: FormData) {
-  await decide("approve", { ...shown(form), sensitive: form.get("sensitive") === "on" });
+  await decide("approve", form);
 }
 
 export async function rejectSkill(form: FormData) {
-  await decide("reject", shown(form));
+  await decide("reject", form);
 }
 
 export async function removeSkill(form: FormData) {
-  await decide("remove", { name: String(form.get("name") ?? "") });
+  await decide("remove", form);
 }

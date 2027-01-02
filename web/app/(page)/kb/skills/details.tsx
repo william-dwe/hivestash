@@ -1,7 +1,7 @@
 import { approveSkill, rejectSkill, removeSkill } from "@/actions";
-import Confirm from "@/app/component/ui/confirm";
 import type { SkillReview } from "@/lib";
 import { day } from "./when";
+import { Choices, Decision, DecisionForm, Failed, Lock, Press, RemoveConfirm } from "./decide";
 import { Cancel, ReviewPopup } from "./review";
 
 const marks = { " ": "  ", "+": "+ ", "-": "- " };
@@ -18,61 +18,70 @@ export default function Details({ r }: { r: SkillReview }) {
     ["Replaces", r.replaces && `Approved ${day(r.replaces)}`], ["Files changed", update ? `${r.changed} of ${r.files.length}` : ""],
   ].filter(([, v]) => v);
   return (
-    <ReviewPopup label={title}>
-      <div className="stack">
-        <h3>{title}</h3>
-        {facts.length > 0 && (
-          <dl className="props">
-            {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="as-stored">{v}</dd></div>)}
-          </dl>
-        )}
-        {r.note && <p className="alert warn">{r.note}</p>}
-        {r.script && <p className="alert warn">This skill includes a script. Agents may run it on your machines.</p>}
-        {r.files.map((f) => {
-          // A committed file that will be lost is all lines that go, whatever the kind of review.
-          const marked = update || f.status.startsWith("will be");
-          return (
-            <section key={`${f.path} ${f.status}`}>
-              <h4>
-                <span className="as-stored">{f.path}</span>
-                {marked && f.status !== "same" && <span className={`badge ${tone[f.status]}`}>{f.status}</span>}
-              </h4>
-              {f.note ? <p className="muted">{f.note}</p> : (
-                <pre>
-                  {f.lines.map((l, n) => (
-                    <i key={n} className={marked ? { " ": undefined, "+": "add", "-": "del" }[l.op] : undefined}>
-                      {marked && marks[l.op]}{l.text}
-                      {update && l.noeol && f.status === "changed" && <small> (no new line at the end)</small>}
-                    </i>
-                  ))}
-                  {f.lines.length === 0 && <i><small>empty file</small></i>}
-                </pre>
-              )}
-            </section>
-          );
-        })}
-        <form action={approveSkill} className="stack">
-          <input type="hidden" name="id" value={r.id} />
-          <input type="hidden" name="token" value={r.token} />
-          <label className="tick">
-            <input type="checkbox" name="sensitive" defaultChecked={r.sensitive} />
-            <span><strong>Sensitive</strong><small>Only keys that include sensitive notes can load it.</small></span>
-          </label>
-          <div className="buttons">
-            {r.kind !== "unapproved" && <button className="btn danger" formAction={rejectSkill}>Reject</button>}
-            <Cancel />
-            <button className="btn primary">Approve</button>
-          </div>
-        </form>
-        {r.kind === "unapproved" && (
-          <form action={removeSkill} className="next">
-            <input type="hidden" name="name" value={r.name} />
-            <Confirm title={`Remove ${r.name}?`} text="Its files are deleted from the knowledge base. Git keeps the history." action="Remove">
-              Remove these files
-            </Confirm>
-          </form>
-        )}
-      </div>
-    </ReviewPopup>
+    <Decision name={r.name} neverApproved={r.kind === "unapproved"}>
+      <ReviewPopup label={title}>
+        <div className="stack">
+          <h3>{title}</h3>
+          {facts.length > 0 && (
+            <dl className="props">
+              {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="as-stored">{v}</dd></div>)}
+            </dl>
+          )}
+          {r.note && <p className="alert warn">{r.note}</p>}
+          {r.script && <p className="alert warn">This skill includes a script. Agents may run it on your machines.</p>}
+          {r.files.map((f) => {
+            // A committed file that will be lost is all lines that go, whatever the kind of review.
+            const marked = update || f.status.startsWith("will be");
+            return (
+              <section key={`${f.path} ${f.status}`}>
+                <h4>
+                  <span className="as-stored">{f.path}</span>
+                  {marked && f.status !== "same" && <span className={`badge ${tone[f.status]}`}>{f.status}</span>}
+                </h4>
+                {f.note ? <p className="muted">{f.note}</p> : (
+                  <pre>
+                    {f.lines.map((l, n) => (
+                      <i key={n} className={marked ? { " ": undefined, "+": "add", "-": "del" }[l.op] : undefined}>
+                        {marked && marks[l.op]}{l.text}
+                        {update && l.noeol && f.status === "changed" && <small> (no new line at the end)</small>}
+                      </i>
+                    ))}
+                    {f.lines.length === 0 && <i><small>empty file</small></i>}
+                  </pre>
+                )}
+              </section>
+            );
+          })}
+          <DecisionForm action={approveSkill} className="stack">
+            <input type="hidden" name="id" value={r.id} />
+            <input type="hidden" name="token" value={r.token} />
+            <Lock>
+              <label className="tick">
+                <input type="checkbox" name="sensitive" defaultChecked={r.sensitive} />
+                <span><strong>Sensitive</strong><small>Only keys that include sensitive notes can load it.</small></span>
+              </label>
+            </Lock>
+            <Choices>
+              <div className="buttons">
+                {r.kind !== "unapproved" && <Press verb="reject" className="btn danger" formAction={rejectSkill}>Reject</Press>}
+                <Cancel />
+                <Press verb="approve" className="btn primary">Approve</Press>
+              </div>
+            </Choices>
+          </DecisionForm>
+          {r.kind === "unapproved" && (
+            <Choices>
+              <DecisionForm action={removeSkill} className="next">
+                <input type="hidden" name="name" value={r.name} />
+                <RemoveConfirm title={`Remove ${r.name}?`} text="Its files are deleted from the knowledge base. Git keeps the history.">
+                  Remove these files
+                </RemoveConfirm>
+              </DecisionForm>
+            </Choices>
+          )}
+          <Failed />
+        </div>
+      </ReviewPopup>
+    </Decision>
   );
 }
