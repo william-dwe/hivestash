@@ -4,10 +4,10 @@ import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Icon from "../ui/icons";
 import Popup from "../ui/popup";
-import { allState, columns, describe, href, selected, type Key, type Option, type Selection } from "./filters";
+import { allState, columns, describe, href, selected, type Key, type Options, type Selection } from "./filters";
 
-export type FilterState = { path: string; q: string; total: number; selection: Selection; options: Record<Key, Option[]> };
-type Open = { keys: Key[]; anchor: DOMRect };
+export type FilterState = { path: string; q: string; total: number; selection: Selection; options: Options };
+type Open = { keys: Key[]; anchor: DOMRect; all: boolean };
 type Context = FilterState & { open?: Open; show: (keys: Key[], button: HTMLElement) => void; remove: (key: Key) => void };
 
 const Filters = createContext<Context | null>(null);
@@ -29,7 +29,7 @@ export function FilterProvider({ state, children }: { state: FilterState; childr
       ...state, open,
       show: (keys, button) => {
         opener.current = button;
-        setOpen({ keys, anchor: button.getBoundingClientRect() });
+        setOpen({ keys, anchor: button.getBoundingClientRect(), all: button.dataset.filter === "all" });
       },
       remove: (key) => {
         // The label goes away with its filter, so the focus moves to the button for that column.
@@ -51,7 +51,7 @@ export function FilterProvider({ state, children }: { state: FilterState; childr
 
 // The checkboxes. Nothing changes until Apply; closing the popup throws the ticks away.
 function Choices({ keys, state, apply }: { keys: Key[]; state: FilterState; apply: (next?: Selection) => void }) {
-  const values = (key: Key) => state.options[key].map((o) => o.value);
+  const values = (key: Key) => (state.options[key] ?? []).map((o) => o.value);
   const start = (key: Key) => new Set(state.selection[key].length ? state.selection[key] : values(key));
   const [ticked, setTicked] = useState(() => Object.fromEntries(keys.map((k) => [k, start(k)])) as Record<Key, Set<string>>);
   const set = (key: Key, next: Set<string>) => setTicked({ ...ticked, [key]: next });
@@ -77,7 +77,7 @@ function Choices({ keys, state, apply }: { keys: Key[]; state: FilterState; appl
               <span>All</span><span className="n">{state.total}</span>
             </label>
             <div className="values">
-              {state.options[key].map((o) => (
+              {(state.options[key] ?? []).map((o) => (
                 <label className="check" key={o.value}>
                   <input type="checkbox" checked={ticked[key].has(o.value)} onChange={(e) => {
                     const next = new Set(ticked[key]);
@@ -106,7 +106,7 @@ export function ColumnButton({ column, label }: { column: Key; label: string }) 
   const on = selection[column].length > 0;
   return (
     <button type="button" className={on ? "th on" : "th"} data-filter={column} aria-haspopup="dialog"
-      aria-expanded={open?.keys.length === 1 && open.keys[0] === column}
+      aria-expanded={open?.all === false && open.keys[0] === column}
       aria-label={`Filter by ${label.toLowerCase()}${on ? ", in use" : ""}`}
       onClick={(e) => show([column], e.currentTarget)}>
       {label}<Icon name="filter" />
@@ -125,9 +125,9 @@ export function Applied() {
           {describe(key, selection[key])}<Icon name="close" />
         </button>
       ))}
-      {columns.some(({ key }) => options[key].length > 0) && (
+      {columns.some(({ key }) => options[key]?.length) && (
         <button type="button" className="btn secondary small only-phone" data-filter="all" aria-haspopup="dialog"
-          aria-expanded={(open?.keys.length ?? 0) > 1} onClick={(e) => show(columns.map((c) => c.key), e.currentTarget)}>
+          aria-expanded={open?.all ?? false} onClick={(e) => show(columns.map((c) => c.key).filter((key) => options[key]), e.currentTarget)}>
           <Icon name="filter" />Filter
         </button>
       )}

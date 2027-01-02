@@ -74,11 +74,7 @@ func query(base, client, redirect string) url.Values {
 
 func approve(t *testing.T, base string, q url.Values, pw string) (int, url.Values) {
 	t.Helper()
-	res, err := noFollow.PostForm(base+"/authorize?"+q.Encode(), url.Values{"password": {pw}, "grant": {"capture"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
+	res := consent(t, base+"/authorize?"+q.Encode(), pw, choice("capture"))
 	loc, _ := url.Parse(res.Header.Get("Location"))
 	return res.StatusCode, loc.Query()
 }

@@ -17,7 +17,7 @@ func TestWhatEachPermissionAllows(t *testing.T) {
 		"capture": {true, true}, "maintain": {true, true},
 		"": {}, "Read": {}, "read ": {}, "write": {}, "admin": {}, "sensitive": {}, "offline_access": {},
 	} {
-		a := entity.Agent{Scopes: []string{scope}}
+		a := entity.Agent{Roles: entity.RolesOf([]string{scope})}
 		if a.CanRead() != want.read || a.CanSave() != want.save {
 			t.Errorf("%q: read %v, save %v", scope, a.CanRead(), a.CanSave())
 		}
@@ -25,7 +25,7 @@ func TestWhatEachPermissionAllows(t *testing.T) {
 }
 
 func TestGrantRead(t *testing.T) {
-	private, public := usecase.NewAccessUsecase(nil, false), usecase.NewAccessUsecase(nil, true)
+	private, public := usecase.NewAccessUsecase(nil, false, nil), usecase.NewAccessUsecase(nil, true, nil)
 	for _, tc := range []struct {
 		access             usecase.AccessUsecase
 		sensitive, offline bool

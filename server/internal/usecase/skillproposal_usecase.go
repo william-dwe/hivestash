@@ -28,6 +28,7 @@ type SkillProposalInput struct {
 	Source           string
 	WorksWith, Needs []string
 	Sensitivity      string
+	Asset            string // may be empty if the agent holds exactly one
 }
 
 // SkillProposalUsecase takes a skill from an agent. It only ever waits for the owner.
@@ -37,18 +38,26 @@ type SkillProposalUsecase interface {
 
 type skillProposalUsecaseImpl struct {
 	proposals repository.SkillProposalRepository
+	assets    AssetList
 }
 
 // NewSkillProposalUsecase returns the usecase.
-func NewSkillProposalUsecase(proposals repository.SkillProposalRepository) SkillProposalUsecase {
-	return &skillProposalUsecaseImpl{proposals}
+func NewSkillProposalUsecase(proposals repository.SkillProposalRepository, assets AssetList) SkillProposalUsecase {
+	return &skillProposalUsecaseImpl{proposals, assets}
 }
 
 // Propose needs read and write. Its answer says nothing about the skills there already are,
 // some of which this agent may not see.
 func (u *skillProposalUsecaseImpl) Propose(agent entity.Agent, in SkillProposalInput) error {
-	if !agent.CanRead() || !agent.CanSave() {
+	known := u.assets.Assets()
+	if err := errors.Join(mayRead(agent, known), maySave(agent, known)); errors.Is(err, errorlist.ErrNoAsset) {
+		return errorlist.ErrNoAsset
+	} else if err != nil {
 		return errorlist.ErrCannotPropose
+	}
+	asset, err := assetFor(agent, known, in.Asset)
+	if err != nil {
+		return err
 	}
 	refused := func(format string, a ...any) error {
 		return fmt.Errorf("%w: "+format, append([]any{errorlist.ErrRefused}, a...)...)
@@ -79,8 +88,8 @@ func (u *skillProposalUsecaseImpl) Propose(agent entity.Agent, in SkillProposalI
 	if err := scanSkill(in.Files, beside); err != nil {
 		return err
 	}
-	err := u.proposals.Put(entity.SkillProposal{Name: in.Name, Files: in.Files, Source: in.Source, Author: agent.Author(),
-		WorksWith: in.WorksWith, Needs: in.Needs, Sensitivity: in.Sensitivity, Proposed: time.Now().UTC()})
+	err = u.proposals.Put(entity.SkillProposal{Name: in.Name, Files: in.Files, Source: in.Source, Author: agent.Author(),
+		WorksWith: in.WorksWith, Needs: in.Needs, Sensitivity: in.Sensitivity, Asset: asset, Proposed: time.Now().UTC()})
 	// Any other failure may name a path of the server, which is not the agent's to know.
 	if err != nil && !errors.Is(err, errorlist.ErrRefused) {
 		log.Print(err)

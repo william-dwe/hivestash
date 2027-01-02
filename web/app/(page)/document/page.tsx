@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { verify } from "@/actions";
 import Frame from "@/app/component/layout/frame";
-import Badges from "@/app/component/ui/badges";
+import Badges, { AssetBadge } from "@/app/component/ui/badges";
 import Confirm from "@/app/component/ui/confirm";
 import Icon from "@/app/component/ui/icons";
-import { api, listDocuments, type Page } from "@/lib";
+import { Feedback } from "@/app/component/ui/feedback";
+import { api, listDocuments, type Movable, type Page } from "@/lib";
+import ChangeAsset from "./change-asset";
 import Note from "./note";
 
 // Settings at the top of a note, as "key: value" lines between --- marks.
@@ -25,7 +27,7 @@ export default async function Document({ searchParams }: { searchParams: Promise
   const { id = "", view, error } = await searchParams;
   const page = await api<Page>(`/page?id=${encodeURIComponent(id)}`);
   if (!page) notFound();
-  const all = await listDocuments("wiki", "");
+  const [all, movable] = await Promise.all([listDocuments("wiki", ""), api<Movable>(`/move?path=${encodeURIComponent(page.path)}`)]);
   // What a link may call a page, as in the validator. Later entries win, so an id or title beats another page's alias.
   const names = new Map([
     ...all.flatMap((p) => (p.aliases ?? []).map((n) => [n.toLowerCase(), p.id] as const)),
@@ -43,6 +45,7 @@ export default async function Document({ searchParams }: { searchParams: Promise
   const source = view === "source";
   const href = (v?: string) => `/document?${new URLSearchParams({ id, ...(v && { view: v }) })}`;
   return (
+    <Feedback>
     <Frame icon={wiki ? "pages" : raw ? "inbox" : "skill"} title={page.title || page.id} about={page.path}>
       {error && (
         <p className="alert" role="alert">
@@ -52,12 +55,14 @@ export default async function Document({ searchParams }: { searchParams: Promise
       <div className="toolbar">
         <Link href={back}>← Back</Link>
         {wiki && <span className={verified ? "badge good" : "badge"}>{page.verification || "unverified"}</span>}
+        <AssetBadge asset={page.asset} />
         <Badges page={page} />
         <span className="grow" />
         <div className="segmented">
           <Link href={href()} aria-current={!source}>Formatted</Link>
           <Link href={href("source")} aria-current={source}>Source</Link>
         </div>
+        {movable && <ChangeAsset item={movable} asset={page.asset} />}
         {wiki && (
           <form action={verify}>
             <input type="hidden" name="id" value={page.id} />
@@ -87,5 +92,6 @@ export default async function Document({ searchParams }: { searchParams: Promise
         {!page.text ? <p className="empty">This file is not text, so it cannot be shown here.</p> : source ? <pre style={{ margin: 0 }}>{page.text}</pre> : <Note text={body} find={(n) => names.get(n.trim().toLowerCase())} />}
       </article>
     </Frame>
+    </Feedback>
   );
 }

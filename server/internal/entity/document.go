@@ -10,6 +10,9 @@ type Document struct {
 	// Unreadable marks a file in wiki/ whose settings cannot be trusted, so its names may be unknown.
 	// It is always sensitive.
 	Unreadable bool
+	// Asset is the one asset the document belongs to. It is empty, and only the owner sees the
+	// document, if that is missing or in doubt.
+	Asset string
 	// Relations are the pages a wiki page names in its relations.
 	Relations []string
 	Text      string // the whole file

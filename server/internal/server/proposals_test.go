@@ -18,6 +18,7 @@ import (
 type library struct {
 	t                       *testing.T
 	db, base, session       string
+	socket                  string
 	panel                   http.Handler
 	writer, reader, trusted map[string]any // read and write; read; read with sensitive
 	stop                    func()         // stops the committer
@@ -29,7 +30,7 @@ func newLibrary(t *testing.T) *library {
 	signins := filepath.Join(t.TempDir(), "private.db")
 	srv := httptest.NewUnstartedServer(nil)
 	router, err := server.NewRouter(server.Config{BaseURL: "http://" + srv.Listener.Addr().String(), Password: password,
-		Database: signins, Tools: server.Tools(db, socket, "", approvals(db))})
+		Database: signins, Assets: assetsOf(db), Tools: server.Tools(db, socket, "", approvals(db))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func newLibrary(t *testing.T) *library {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := &library{t: t, db: db, base: srv.URL, panel: panel, stop: func() { os.Remove(socket) }}
+	l := &library{t: t, db: db, socket: socket, base: srv.URL, panel: panel, stop: func() { os.Remove(socket) }}
 	_, l.writer = agent(t, srv.URL, "capture", false)
 	_, l.reader = agent(t, srv.URL, "read", false)
 	_, l.trusted = agent(t, srv.URL, "read", true)
@@ -87,10 +88,10 @@ type reviewLine struct {
 }
 
 type reviewView struct {
-	ID, Name, Kind, From, Source, Works, Needs, Replaces, Token, Note string
-	Script, Sensitive                                                 bool
-	Changed                                                           int
-	Files                                                             []struct {
+	ID, Name, Kind, From, Source, Works, Needs, Replaces, Token, Note, Asset string
+	Script, Sensitive                                                        bool
+	Changed                                                                  int
+	Files                                                                    []struct {
 		Path, Status, Note string
 		Lines              []reviewLine
 	}
@@ -134,7 +135,7 @@ func (l *library) review(name string) (v reviewView) {
 
 func (l *library) approve(v reviewView, sensitive bool) int {
 	l.t.Helper()
-	return l.do("POST", "/skill/approve", fmt.Sprintf(`{"id":%q,"token":%q,"sensitive":%t}`, v.ID, v.Token, sensitive), nil)
+	return l.do("POST", "/skill/approve", fmt.Sprintf(`{"id":%q,"token":%q,"asset":"general","sensitive":%t}`, v.ID, v.Token, sensitive), nil)
 }
 
 func files(pairs ...string) []map[string]any {

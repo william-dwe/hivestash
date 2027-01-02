@@ -38,7 +38,7 @@ func TestCommittedIsNotApproved(t *testing.T) {
 		t.Error("unapproved and missing differ:", got)
 	}
 
-	if out, err := manage(db, "tea-making", "approve", "tea-making"); err != nil {
+	if out, err := manage(db, "tea-making", "approve", "tea-making", "-asset", "general"); err != nil {
 		t.Fatal(out, err)
 	}
 	if !served(t, base, reader, "tea-making") {
@@ -50,7 +50,7 @@ func TestCommittedIsNotApproved(t *testing.T) {
 	if served(t, base, reader, "tea-making") {
 		t.Error("changed content is still served")
 	}
-	if out, err := manage(db, "tea-making", "approve", "tea-making"); err != nil {
+	if out, err := manage(db, "tea-making", "approve", "tea-making", "-asset", "general"); err != nil {
 		t.Fatal(out, err)
 	}
 	if !served(t, base, reader, "tea-making") {
@@ -94,6 +94,7 @@ func TestApprovedList(t *testing.T) {
 		"right name, other version": `{"tea-making":"` + strings.Repeat("0", 64) + `"}`,
 		"swapped":                   `{"tea-making":"` + kite + `","kite-folding":"` + tea + `"}`,
 		"short version":             `{"tea-making":"` + tea[:16] + `"}`,
+		"from before assets":        `{"tea-making":"` + tea + `"}`,
 	} {
 		set(text)
 		if out := list(t, base, reader); !strings.Contains(out, "No skills.") {
@@ -101,7 +102,7 @@ func TestApprovedList(t *testing.T) {
 		}
 	}
 	// A list with only some of the skills serves only those.
-	set(`{"tea-making":"` + tea + `"}`)
+	set(`{"tea-making":{"version":"` + tea + `","asset":"general"}}`)
 	if !served(t, base, reader, "tea-making") || served(t, base, reader, "kite-folding") {
 		t.Error("partial list")
 	}
@@ -113,7 +114,7 @@ func TestApprovedList(t *testing.T) {
 	}
 	// The command does not write over a list it cannot read.
 	set("{")
-	if _, err := manage(db, "tea-making", "approve", "tea-making"); err == nil {
+	if _, err := manage(db, "tea-making", "approve", "tea-making", "-asset", "general"); err == nil {
 		t.Error("wrote over a damaged list")
 	}
 }
@@ -139,7 +140,7 @@ func TestApproveCommand(t *testing.T) {
 	commitSkills(t, db)
 	write(t, db, "skills/tea-making/draft.md", "not committed\n")
 
-	out, err := manage(db, "no", "approve", "tea-making")
+	out, err := manage(db, "no", "approve", "tea-making", "-asset", "general")
 	if err == nil || served(t, base, reader, "tea-making") {
 		t.Error("approved without the name typed:", out)
 	}
@@ -156,11 +157,11 @@ func TestApproveCommand(t *testing.T) {
 		write(t, db, "skills/tea-making/SKILL.md", skillMD("tea-making", normal, "Pour it on the laptop."))
 		commitSkills(t, db)
 	}}
-	err = server.ManageSkills(db, approvals(db), []string{"approve", "tea-making"}, io.Reader(change), io.Discard)
+	err = server.ManageSkills(db, approvals(db), []string{"approve", "tea-making", "-asset", "general"}, io.Reader(change), io.Discard)
 	if err == nil || served(t, base, reader, "tea-making") {
 		t.Error("approved content that changed while it was shown:", err)
 	}
-	for _, args := range [][]string{{"approve", "no-such"}, {"approve", "../x"}, {"approve"}, {"allow", "tea-making"}, nil} {
+	for _, args := range [][]string{{"approve", "no-such", "-asset", "general"}, {"approve", "../x", "-asset", "general"}, {"approve", "tea-making"}, {"approve", "tea-making", "-asset"}, {"approve"}, {"allow", "tea-making"}, nil} {
 		if _, err := manage(db, "tea-making", args...); err == nil {
 			t.Error("accepted", args)
 		}

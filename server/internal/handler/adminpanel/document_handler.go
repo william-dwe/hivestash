@@ -24,6 +24,7 @@ type documentView struct {
 	Path      string   `json:"path"`
 	Verified  string   `json:"verification"`
 	Sensitive bool     `json:"sensitive"`
+	Asset     string   `json:"asset,omitempty"` // empty if it has no valid one
 	Inbox     bool     `json:"inbox"`
 	Snippet   string   `json:"snippet,omitempty"`
 	Text      string   `json:"text,omitempty"`
@@ -35,7 +36,7 @@ type documentView struct {
 
 func view(d entity.Document) documentView {
 	return documentView{ID: d.ID, Title: d.Title, Aliases: d.Aliases, Type: d.Type, Domain: d.Domain, Path: d.Path,
-		Verified: d.Verification, Sensitive: d.Sensitive, Inbox: d.Inbox,
+		Verified: d.Verification, Sensitive: d.Sensitive, Asset: d.Asset, Inbox: d.Inbox,
 		Source: d.Source, Author: d.Author, Date: d.Date}
 }
 

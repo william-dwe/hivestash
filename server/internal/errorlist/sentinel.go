@@ -10,6 +10,8 @@ var (
 
 	ErrCannotRead    = errors.New("this connection may only save notes")
 	ErrCannotSave    = errors.New("this connection is read-only and may not save notes")
+	ErrNoAsset       = errors.New("the assets of this connection are not set, so it can neither read nor save anything; the owner has to set them")
+	ErrNotYourAsset  = errors.New("this connection does not hold that asset") // the same whether or not it exists
 	ErrEmptyQuery    = errors.New("give some words to find")
 	ErrNoSuchPage    = errors.New("no such page") // hidden and missing look the same
 	ErrNoSuchSection = errors.New("no such section")
@@ -33,4 +35,5 @@ var (
 	ErrNotSignedIn = errors.New("sign in")
 	ErrAgents      = errors.New("cannot read sign-ins")
 	ErrBadKey      = errors.New("give a name and a permission")
+	ErrBadAsset    = errors.New("the asset is not in the config of the hivestash-db")
 )

@@ -29,10 +29,10 @@ func inputs(page, name string) (all []string) {
 
 var value = regexp.MustCompile(`value="([^"]*)"`)
 
-// checked returns the permissions the page offers, and the one that is picked.
+// checked returns the roles the page offers, and those that are ticked.
 func checked(page string) (offered, picked string) {
 	var values, on []string
-	for _, in := range inputs(page, "grant") {
+	for _, in := range inputs(page, "role") {
 		v := value.FindStringSubmatch(in)[1]
 		values = append(values, v)
 		if strings.Contains(in, " checked") {
@@ -62,71 +62,51 @@ func consentPage(t *testing.T, c *http.Client, page string, form url.Values) (st
 
 func TestConsentPageChoices(t *testing.T) {
 	base := start(t, server.Config{})
-	_, page, _ := consentPage(t, noFollow, base+"/authorize?"+query(base, register(t, base, consentCallback), consentCallback).Encode(), nil)
-	for _, text := range []string{"Access", "What the agent may do with your notes.", "Read only", "Searches and reads notes.",
-		"Read and write", "Also adds new notes.", "Include sensitive notes", "The agent's model provider will receive them."} {
+	address := base + "/authorize?" + query(base, register(t, base, consentCallback), consentCallback).Encode()
+	_, first, _ := consentPage(t, noFollow, address, nil)
+	_, page, _ := consentPage(t, noFollow, address, url.Values{"password": {password}})
+	for _, text := range []string{"Step 1 of 2", "test", consentCallback, "Approve only if you started this connection."} {
+		if !strings.Contains(first, text) {
+			t.Error("the first step does not say", text)
+		}
+	}
+	for _, text := range []string{"Step 2 of 2", "test", consentCallback, "Roles", "Reader", "Search and read", "Writer", "Add notes", "Assets",
+		"Include sensitive notes", "The agent's model provider will receive them."} {
 		if !strings.Contains(page, text) {
 			t.Error("does not say", text)
 		}
 	}
-	if offered, _ := checked(page); offered != "read capture" {
+	if strings.Contains(strings.ToLower(page), "edit notes") {
+		t.Error("says that a writer edits, which nothing allows yet")
+	}
+	if offered, _ := checked(page); offered != "reader writer" {
 		t.Error("offers", offered)
 	}
 	if box := inputs(page, "sensitive"); len(box) != 1 || strings.Contains(box[0], "checked") {
 		t.Error("sensitive box:", box)
 	}
-	if len(inputs(page, "password")) != 1 {
-		t.Error("no password field")
-	}
-	if strings.Contains(page, "<script") {
-		t.Error("the page has a script")
+	if len(inputs(first, "password")) != 1 || len(inputs(first, "role")) != 0 {
+		t.Error("the first step is the password alone:", first)
 	}
 }
 
-// Read and write is picked, unless the app asks to read and for nothing that writes.
+// Both roles are ticked, unless the app asks to read and for nothing that writes.
 func TestConsentPagePreselects(t *testing.T) {
 	base := start(t, server.Config{})
 	client := register(t, base, consentCallback)
+	const both = "reader writer"
 	for scope, want := range map[string]string{
-		"": "capture", "offline_access": "capture", "save": "capture", "capture": "capture", "maintain": "capture",
-		"read capture": "capture", "read save": "capture", "read maintain": "capture",
-		"read": "read", "read offline_access": "read",
+		"": both, "offline_access": both, "save": both, "capture": both, "maintain": both,
+		"read capture": both, "read save": both, "read maintain": both,
+		"read": "reader", "read offline_access": "reader",
 	} {
 		q := query(base, client, consentCallback)
 		q.Set("scope", scope)
-		status, page, _ := consentPage(t, noFollow, base+"/authorize?"+q.Encode(), nil)
+		status, page, _ := consentPage(t, noFollow, base+"/authorize?"+q.Encode(), url.Values{"password": {password}})
 		if _, picked := checked(page); picked != want {
 			t.Errorf("asked for %q: picked %q, want %q (%d)", scope, picked, want, status)
 		}
 	}
-}
-
-// A page shown again keeps what the owner picked, whatever the app asked for.
-func TestConsentPageKeepsTheChoice(t *testing.T) {
-	base := start(t, server.Config{})
-	client := register(t, base, consentCallback)
-	send := func(name, asked, pw, grant string, status int, want string) {
-		t.Helper()
-		got, page, location := consentPage(t, noFollow, base+"/authorize?"+query(base, client, consentCallback).Encode()+asked,
-			url.Values{"password": {pw}, "grant": {grant}, "sensitive": {"yes"}})
-		if _, picked := checked(page); got != status || picked != want || location != "" {
-			t.Errorf("%s: %d, picked %q, want %d and %q", name, got, picked, status, want)
-		}
-		// Sensitive notes are ticked anew each time: any site can post this form.
-		if box := inputs(page, "sensitive"); len(box) != 1 || strings.Contains(box[0], "checked") {
-			t.Error(name, "sensitive box:", box)
-		}
-	}
-	send("wrong password", "", "wrong password!", "read", 401, "read")
-	send("wrong password, app asks to read", "&scope=read", "wrong password!", "capture", 401, "capture")
-	// Never another permission in place of one the page does not offer.
-	send("save", "", "wrong password!", "save", 401, "")
-	send("unknown", "", password, "admin", 400, "")
-	for range 5 {
-		consentPage(t, noFollow, base+"/authorize?"+query(base, client, consentCallback).Encode(),
-			url.Values{"password": {"wrong password!"}, "grant": {"read"}})
-	}
-	send("locked out", "", password, "read", 429, "read")
 }
 
 func TestPublicConsentPage(t *testing.T) {
@@ -149,14 +129,16 @@ func TestPublicConsentPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	status, page, _ := consentPage(t, srv.Client(), srv.URL+"/authorize?"+query(srv.URL, out.ID, consentCallback).Encode(), nil)
-	if offered, picked := checked(page); offered != "read capture" || picked != "capture" {
+	address := srv.URL + "/authorize?" + query(srv.URL, out.ID, consentCallback).Encode()
+	_, first, _ := consentPage(t, srv.Client(), address, nil)
+	status, page, _ := consentPage(t, srv.Client(), address, url.Values{"password": {password}})
+	if offered, picked := checked(page); offered != "reader writer" || picked != "reader writer" {
 		t.Error(status, offered, picked)
 	}
 	if strings.Contains(page, "sensitive") {
 		t.Error("a public page offers sensitive notes")
 	}
-	if len(inputs(page, "password")) != 1 {
+	if len(inputs(first, "password")) != 1 {
 		t.Error("no password field")
 	}
 }

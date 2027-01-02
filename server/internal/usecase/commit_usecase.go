@@ -32,6 +32,8 @@ type CommitUsecase interface {
 	NoteLimit() (int64, error)
 	// Verify records the owner's verdict on a wiki page, if the page is still the version read.
 	Verify(ctx context.Context, path, version string, verified bool) error
+	// Assign gives items an asset: all of them or none.
+	Assign(ctx context.Context, change entity.AssetChange) error
 	// Skill commits the files of a skill the owner approved, or deletes it.
 	Skill(ctx context.Context, c entity.SkillChange) error
 }
@@ -64,6 +66,9 @@ func (u *commitUsecaseImpl) Save(ctx context.Context, sub entity.Submission) (st
 	}
 	if strings.TrimSpace(sub.Text) == "" || sub.Author == "" || sub.Source == "" {
 		return "", fmt.Errorf("%w: text, source and author are required", errorlist.ErrRefused)
+	}
+	if !slices.Contains(u.notes.Assets(), sub.Asset) {
+		return "", fmt.Errorf("%w: a note needs an asset that is in the config", errorlist.ErrRefused)
 	}
 	for _, f := range []struct {
 		name, value string
@@ -145,6 +150,29 @@ func (u *commitUsecaseImpl) Verify(ctx context.Context, path, version string, ve
 	}
 	if err != nil {
 		u.alerts.Alert("a verification was not committed")
+		return err
+	}
+	if u.push {
+		go u.pushNow()
+	}
+	return nil
+}
+
+// Assign refuses, with a reason the owner can read, what would break the rules on assets.
+func (u *commitUsecaseImpl) Assign(ctx context.Context, change entity.AssetChange) error {
+	if len(change.Items) == 0 {
+		return fmt.Errorf("%w: nothing is selected", errorlist.ErrRefused)
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if err := u.notes.Recover(ctx); err != nil {
+		u.alerts.Alert("a change of asset was not committed")
+		return err
+	}
+	if err := u.notes.Assign(ctx, change); err != nil {
+		if !errors.Is(err, errorlist.ErrChanged) && !errors.Is(err, errorlist.ErrRefused) {
+			u.alerts.Alert("a change of asset was not committed")
+		}
 		return err
 	}
 	if u.push {

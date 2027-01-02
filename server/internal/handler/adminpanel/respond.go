@@ -25,7 +25,7 @@ func fail(w http.ResponseWriter, err error) {
 		status = http.StatusTooManyRequests
 	case errors.Is(err, errorlist.ErrRefused):
 		status = http.StatusUnprocessableEntity
-	case errors.Is(err, errorlist.ErrBadKey):
+	case errors.Is(err, errorlist.ErrBadKey), errors.Is(err, errorlist.ErrBadAsset):
 		status = http.StatusBadRequest
 	case errors.Is(err, errorlist.ErrNoSuchPage), errors.Is(err, errorlist.ErrNoSuchSkill):
 		status = http.StatusNotFound
@@ -40,8 +40,10 @@ func fail(w http.ResponseWriter, err error) {
 	http.Error(w, http.StatusText(status), status)
 }
 
-func input(w http.ResponseWriter, r *http.Request, v any) bool {
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(v) != nil {
+func input(w http.ResponseWriter, r *http.Request, v any) bool { return inputUpTo(w, r, v, 4<<10) }
+
+func inputUpTo(w http.ResponseWriter, r *http.Request, v any, most int64) bool {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, most)).Decode(v) != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return false
 	}

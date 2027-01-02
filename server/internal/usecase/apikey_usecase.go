@@ -24,22 +24,43 @@ func hashKey(key string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// keyScopes turns the owner's choice into scopes, as approving a sign-in does.
-func keyScopes(permission string, sensitive bool) ([]string, error) {
-	scopes, ok := NewAccessUsecase(nil, false).Grant(permission, sensitive, false)
-	if !ok {
-		return nil, errorlist.ErrBadKey
+// KeyInput is what the owner chooses for a key. Permission is the older way to say Roles; give
+// one of the two. Nil Assets means none for a new key and no change for one there is.
+type KeyInput struct {
+	Name, Permission string
+	Roles, Assets    []string
+	Sensitive        bool
+}
+
+// access turns the owner's choice into what a key holds.
+func (in KeyInput) access(known []string) (entity.Agent, error) {
+	permission := in.Permission
+	if in.Roles != nil {
+		if permission != "" {
+			return entity.Agent{}, errorlist.ErrBadKey
+		}
+		permission = entity.ScopeOf(in.Roles)
 	}
-	return scopes, nil
+	scopes, ok := NewAccessUsecase(nil, false, nil).Grant(permission, in.Sensitive, false)
+	if !ok {
+		return entity.Agent{}, errorlist.ErrBadKey
+	}
+	a := entity.Agent{Scopes: scopes, Roles: entity.RolesOf(scopes)}
+	if in.Assets != nil {
+		if a.Assets, ok = pickAssets(known, in.Assets); !ok {
+			return entity.Agent{}, errorlist.ErrBadAsset
+		}
+	}
+	return a, nil
 }
 
 // CreateKey makes a key for one agent. The owner can read it again in the list of agents.
-func (u *adminPanelUsecaseImpl) CreateKey(name, permission string, sensitive bool) (string, error) {
-	name = strings.TrimSpace(name)
+func (u *adminPanelUsecaseImpl) CreateKey(in KeyInput) (string, error) {
+	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > 60 || strings.ContainsFunc(name, unicode.IsControl) {
 		return "", errorlist.ErrBadKey
 	}
-	scopes, err := keyScopes(permission, sensitive)
+	a, err := in.access(u.knowledge.Assets())
 	if err != nil {
 		return "", err
 	}
@@ -51,21 +72,21 @@ func (u *adminPanelUsecaseImpl) CreateKey(name, permission string, sensitive boo
 		return "", errorlist.ErrBadKey
 	}
 	key := KeyPrefix + rand.Text() + rand.Text()
-	err = u.agents.AddKey(entity.Agent{ClientID: "key-" + strings.ToLower(rand.Text()[:10]), Name: name, Since: time.Now(),
-		Scopes: scopes, Token: key}, hashKey(key))
-	if err != nil {
+	a.ClientID, a.Name, a.Since, a.Token = "key-"+strings.ToLower(rand.Text()[:10]), name, time.Now(), key
+	if u.agents.AddKey(a, hashKey(key)) != nil {
 		return "", errorlist.ErrAgents
 	}
 	return key, nil
 }
 
-// SetPermission changes what a key may do, from its next request on.
-func (u *adminPanelUsecaseImpl) SetPermission(id, permission string, sensitive bool) error {
-	scopes, err := keyScopes(permission, sensitive)
+// SetAccess changes what a key holds, from its next request on.
+func (u *adminPanelUsecaseImpl) SetAccess(id string, in KeyInput) error {
+	a, err := in.access(u.knowledge.Assets())
 	if err != nil {
 		return err
 	}
-	if u.agents.SetKeyScopes(id, scopes) != nil {
+	a.ClientID = id
+	if u.agents.SetKeyAccess(a) != nil {
 		return errorlist.ErrBadKey
 	}
 	return nil

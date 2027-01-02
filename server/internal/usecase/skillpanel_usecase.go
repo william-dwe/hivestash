@@ -43,6 +43,7 @@ type ListedSkill struct {
 	Description string `json:"description"`
 	Date        string `json:"date,omitempty"` // when it was approved
 	Sensitive   bool   `json:"sensitive"`
+	Asset       string `json:"asset,omitempty"`
 }
 
 // SkillList is the owner's Skills page.
@@ -71,7 +72,8 @@ type SkillReview struct {
 	Replaces  string       `json:"replaces,omitempty"` // the date of the approval it replaces
 	Note      string       `json:"note,omitempty"`
 	Script    bool         `json:"script"`
-	Sensitive bool         `json:"sensitive"` // how the box starts
+	Sensitive bool         `json:"sensitive"`       // how the box starts
+	Asset     string       `json:"asset,omitempty"` // what the agent suggests
 	Changed   int          `json:"changed"`
 	Files     []ReviewFile `json:"files"`
 	Token     string       `json:"token"`
@@ -88,8 +90,8 @@ type SkillPanelUsecase interface {
 	List(ctx context.Context, query string) (SkillList, error)
 	Review(ctx context.Context, id string) (SkillReview, error)
 	// Approve commits and approves what Review showed with this token, or returns
-	// ErrSkillChanged.
-	Approve(ctx context.Context, id, token string, sensitive bool) error
+	// ErrSkillChanged. The owner has to choose the asset: ErrBadAsset if it is none there is.
+	Approve(ctx context.Context, id, token, asset string, sensitive bool) error
 	Reject(ctx context.Context, id, token string) error
 	Remove(ctx context.Context, name string) error
 }
@@ -134,7 +136,7 @@ func skillDocuments(skills []entity.Skill) []entity.Document {
 	docs := make([]entity.Document, len(skills))
 	for i, s := range skills {
 		docs[i] = entity.Document{Path: "skills/" + s.Name + "/SKILL.md", ID: "skill-" + s.Name, Title: s.Name, Type: "skill",
-			Sensitive: s.Sensitive, Text: s.Files[0].Text}
+			Sensitive: s.Sensitive, Asset: s.Asset, Text: s.Files[0].Text}
 	}
 	return docs
 }
@@ -209,7 +211,7 @@ func (u *skillPanelUsecaseImpl) List(ctx context.Context, query string) (SkillLi
 	for _, d := range docs {
 		s := committed[d.Title]
 		out.Skills = append(out.Skills, ListedSkill{Name: d.Title, Description: vault.Visible(s.Description),
-			Date: approved[d.Title].Date, Sensitive: d.Sensitive})
+			Date: approved[d.Title].Date, Sensitive: d.Sensitive, Asset: d.Asset})
 	}
 	return out, nil
 }
@@ -251,7 +253,7 @@ func (u *skillPanelUsecaseImpl) Review(ctx context.Context, id string) (SkillRev
 			return r, errorlist.ErrNoSuchSkill
 		}
 		r.Kind, r.From, r.Proposed = "new", vault.Visible(p.Author), &p.Proposed
-		r.Source = vault.Visible(p.Source)
+		r.Source, r.Asset = vault.Visible(p.Source), vault.Visible(p.Asset)
 		r.Works = vault.Visible(strings.Join(p.WorksWith, ", "))
 		r.Needs = vault.Visible(strings.Join(p.Needs, ", "))
 		// Ticked unless normal is what was said: also when the file names a sensitivity that is not.
@@ -392,7 +394,10 @@ func oneLine(text string) string { return strings.Join(strings.Fields(vault.Visi
 
 // Approve commits the files and then records the version. Until it is recorded nothing of it is
 // served, and approving again finishes the work.
-func (u *skillPanelUsecaseImpl) Approve(ctx context.Context, id, token string, sensitive bool) error {
+func (u *skillPanelUsecaseImpl) Approve(ctx context.Context, id, token, asset string, sensitive bool) error {
+	if !slices.Contains(u.c.HivestashDBReader.Assets(), asset) { // before anything is committed
+		return errorlist.ErrBadAsset
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	r, err := u.current(ctx, id, token)
@@ -418,7 +423,7 @@ func (u *skillPanelUsecaseImpl) Approve(ctx context.Context, id, token string, s
 			return errorlist.ErrCommitFailed
 		}
 	}
-	if err := u.list.Approve(context.WithoutCancel(ctx), r.Name, r.version, &sensitive); err != nil {
+	if err := u.list.Approve(context.WithoutCancel(ctx), r.Name, r.version, asset, &sensitive); err != nil {
 		log.Print(err)
 		return errorlist.ErrNotRecorded
 	}

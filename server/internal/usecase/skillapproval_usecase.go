@@ -17,7 +17,8 @@ type SkillApprovalUsecase interface {
 	Review(ctx context.Context, name string) (entity.Skill, error)
 	// Approve approves the version the owner read, or returns ErrSkillChanged if that is no
 	// longer what is committed. A nil sensitive leaves that to the skill's front matter.
-	Approve(ctx context.Context, name, version string, sensitive *bool) error
+	// The asset must be in the config.
+	Approve(ctx context.Context, name, version, asset string, sensitive *bool) error
 	Withdraw(name string) error
 }
 
@@ -43,7 +44,10 @@ func (u *skillApprovalUsecaseImpl) Review(ctx context.Context, name string) (ent
 	return skills[i], nil
 }
 
-func (u *skillApprovalUsecaseImpl) Approve(ctx context.Context, name, version string, sensitive *bool) error {
+func (u *skillApprovalUsecaseImpl) Approve(ctx context.Context, name, version, asset string, sensitive *bool) error {
+	if !slices.Contains(u.knowledge.Assets(), asset) {
+		return errorlist.ErrBadAsset
+	}
 	s, err := u.Review(ctx, name)
 	if err != nil {
 		return err
@@ -51,7 +55,7 @@ func (u *skillApprovalUsecaseImpl) Approve(ctx context.Context, name, version st
 	if s.Version != version {
 		return errorlist.ErrSkillChanged
 	}
-	return u.approvals.Set(name, entity.SkillApproval{Version: version, Date: time.Now().Format("2006-01-02"), Sensitive: sensitive})
+	return u.approvals.Set(name, entity.SkillApproval{Version: version, Date: time.Now().Format("2006-01-02"), Sensitive: sensitive, Asset: asset})
 }
 
 func (u *skillApprovalUsecaseImpl) Withdraw(name string) error {

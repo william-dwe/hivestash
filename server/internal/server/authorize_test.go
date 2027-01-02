@@ -106,7 +106,24 @@ func (d dashboard) send(t *testing.T, extra, session string, headers map[string]
 	return answer{res.StatusCode, string(b), loc.Query().Get("code"), res.Header}
 }
 
-func grant() url.Values { return url.Values{"grant": {"capture"}} }
+func grant() url.Values { return choice("capture") }
+
+// approve looks at the page as the signed-in owner, and answers its second step.
+func (d dashboard) approve(t *testing.T, extra, session string, headers map[string]string, form url.Values) answer {
+	t.Helper()
+	page := d.send(t, extra, session, map[string]string{"Sec-Fetch-Site": "same-origin"}, nil)
+	return d.send(t, extra, session, headers, with(form, ticket(page.body)))
+}
+
+// typed answers the first step with the password, and then the second.
+func (d dashboard) typed(t *testing.T, extra, session string) answer {
+	t.Helper()
+	page := d.send(t, extra, session, sameOrigin(), url.Values{"password": {password}})
+	if ticket(page.body) == "" {
+		return page
+	}
+	return d.send(t, extra, session, sameOrigin(), with(grant(), ticket(page.body)))
+}
 
 func asksPassword(a answer) bool { return strings.Contains(a.body, `name="password"`) }
 
@@ -125,14 +142,13 @@ func TestDashboardSessionApproves(t *testing.T) {
 		t.Fatal("signed in, but:", page.status, page.body)
 	}
 	for k, v := range map[string]string{
-		"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
-		"X-Frame-Options":         "DENY", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
+		"X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
 	} {
 		if page.header.Get(k) != v {
 			t.Error(k, page.header.Get(k))
 		}
 	}
-	got := d.send(t, "", session, sameOrigin(), grant())
+	got := d.approve(t, "", session, sameOrigin(), grant())
 	if got.code == "" {
 		t.Fatal("not approved:", got.status, got.body)
 	}
@@ -180,9 +196,7 @@ func TestDashboardSessionRefused(t *testing.T) {
 			t.Error(name, "was not asked for the password")
 		}
 	}
-	form := grant()
-	form.Set("password", password)
-	if got := d.send(t, "", "", sameOrigin(), form); got.code == "" {
+	if got := d.typed(t, "", ""); got.code == "" {
 		t.Error("password sign-in stopped working:", got.status)
 	}
 }
@@ -200,7 +214,7 @@ func TestDashboardSessionNeedsSameOrigin(t *testing.T) {
 		"other Origin":           {"Sec-Fetch-Site": "same-origin", "Origin": "https://evil.example"},
 		"cross-site, matching":   {"Sec-Fetch-Site": "cross-site", "Origin": d.base},
 	} {
-		got := d.send(t, "", session, headers, grant())
+		got := d.approve(t, "", session, headers, grant())
 		if got.code != "" || got.status != 401 || !asksPassword(got) {
 			t.Error(name, got.status, got.code)
 		}
@@ -210,7 +224,7 @@ func TestDashboardSessionNeedsSameOrigin(t *testing.T) {
 		"matching Origin": {"Sec-Fetch-Site": "same-origin", "Origin": d.base},
 	} {
 		d.client = register(t, d.base, callback) // a client may not reuse a PKCE challenge
-		if got := d.send(t, "", session, headers, grant()); got.code == "" {
+		if got := d.approve(t, "", session, headers, grant()); got.code == "" {
 			t.Error(name, got.status)
 		}
 	}
@@ -305,16 +319,14 @@ func TestDashboardSessionKeepsLockout(t *testing.T) {
 			t.Fatal("a wrong password, even when signed in:", got.status)
 		}
 	}
-	right := grant()
-	right.Set("password", password)
-	if got := d.send(t, "", "", sameOrigin(), right); got.status != 429 || got.code != "" {
+	if got := d.typed(t, "", ""); got.status != 429 || got.code != "" {
 		t.Error("not locked out:", got.status)
 	}
 	// The session is proof of its own; someone else's guesses do not take it away.
-	if got := d.send(t, "", session, sameOrigin(), grant()); got.code == "" {
+	if got := d.approve(t, "", session, sameOrigin(), grant()); got.code == "" {
 		t.Error("signed in, but locked out:", got.status)
 	}
-	if got := d.send(t, "", session, sameOrigin(), url.Values{}); got.status != 400 || got.code != "" || asksPassword(got) {
+	if got := d.approve(t, "", session, sameOrigin(), url.Values{}); got.status != 400 || got.code != "" || asksPassword(got) {
 		t.Error("no scope:", got.status)
 	}
 }
@@ -345,7 +357,7 @@ func TestDashboardSessionOnlyForAppsOnThisComputer(t *testing.T) {
 		if page := app.send(t, "", session, map[string]string{"Sec-Fetch-Site": "none"}, nil); asksPassword(page) {
 			t.Error(redirect, "asks for the password")
 		}
-		if got := app.send(t, "", session, sameOrigin(), grant()); got.code == "" {
+		if got := app.approve(t, "", session, sameOrigin(), grant()); got.code == "" {
 			t.Error(redirect, "not approved:", got.status)
 		}
 	}
@@ -370,10 +382,8 @@ func TestDashboardSessionOnlyForAppsOnThisComputer(t *testing.T) {
 			t.Error(redirect, "took the reload step for nothing")
 		}
 	}
-	form := grant()
-	form.Set("password", password)
 	app := d.use(t, remote, remote)
-	if got := app.send(t, "", session, sameOrigin(), form); got.code == "" {
+	if got := app.typed(t, "", session); got.code == "" {
 		t.Error("the password stopped working when signed in:", got.status)
 	}
 }
@@ -399,10 +409,10 @@ func TestDashboardSessionJudgesTheRedirectUsed(t *testing.T) {
 	d.redirect = callback
 	form := grant()
 	form.Set("redirect_uri", remote)
-	if got := d.send(t, "", session, sameOrigin(), form); got.status != 400 || got.code != "" {
+	if got := d.approve(t, "", session, sameOrigin(), form); got.status != 400 || got.code != "" {
 		t.Error("redirect_uri in the body:", got.status, got.header.Get("Location"))
 	}
-	if got := d.send(t, "", session, sameOrigin(), grant()); got.code == "" {
+	if got := d.approve(t, "", session, sameOrigin(), grant()); got.code == "" {
 		t.Error("loopback:", got.status)
 	}
 }

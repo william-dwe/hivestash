@@ -33,7 +33,7 @@ func add(t *testing.T, dir, text, sensitivity string) string {
 	t.Helper()
 	p := filepath.Join(dir, "inbox", "note.md")
 	write(t, p, text)
-	id, err := vault.Add(dir, p, vault.Capture{Source: "chat", Author: "agent", Sensitivity: sensitivity})
+	id, err := vault.Add(dir, p, vault.Capture{Source: "chat", Author: "agent", Sensitivity: sensitivity, Asset: "general"})
 	must(t, err)
 	return id
 }
@@ -46,6 +46,7 @@ type: concept
 domain: projects
 verification_status: unverified
 visibility: private
+asset: general
 sensitivity: normal
 updated: 2026-01-31
 sources: [` + id + `]
@@ -97,7 +98,7 @@ func TestRejects(t *testing.T) {
 		"folder":      {"domain: projects", "domain: life", "belongs under"},
 		"label":       {"[backup]", "[Backup]", "not lowercase"},
 		"verified":    {"status: unverified", "status: verified", "needs verified_at"},
-		"public":      {"visibility: private\nsensitivity: normal", "visibility: public\nsensitivity: sensitive", "cannot be public"},
+		"public":      {"visibility: private\nasset: general\nsensitivity: normal", "visibility: public\nasset: general\nsensitivity: sensitive", "cannot be public"},
 		"citation":    {"A claim. [src:", "A claim. [src:0000000000000000] [src:", "matches 0 raw items"},
 		"no citation": {"A claim. [src:", "A claim. [ref:", "no [src:"},
 		"superseded":  {"A claim.", "~~old~~ A claim.", "struck-out claim"},
@@ -188,5 +189,96 @@ func TestWarnsAboutNamesThatAreNotClear(t *testing.T) {
 	must(t, err)
 	if len(r.Warnings) != 2 || !strings.Contains(strings.Join(r.Warnings, "\n"), "comment.md: its id") || !strings.Contains(strings.Join(r.Warnings, "\n"), "copy.markdown: not a .md page") {
 		t.Error(r.Warnings)
+	}
+}
+
+// Assets: what blocks a commit, what only warns, and what agents could then see of the page.
+func TestAssetRules(t *testing.T) {
+	const config = `{"domains":["projects","life"],"max_attachment_bytes":1000,"assets":["general","client_1","client_2"]}`
+	for name, c := range map[string]struct {
+		asset          string   // of the page
+		captures       []string // of the one raw item it cites
+		err, warn, got string
+	}{
+		"same":                     {"client_1", []string{"client_1"}, "", "", "client_1"},
+		"from general":             {"client_1", []string{"general"}, "", "", "client_1"},
+		"another client's":         {"client_1", []string{"client_2"}, `of asset "client_2"`, "", ""},
+		"up to general":            {"general", []string{"client_1"}, `cannot belong to "general"`, "", ""},
+		"page without":             {"", []string{"general"}, "", "no asset; until", ""},
+		"page without, client's":   {"", []string{"client_1"}, "", "no asset; until", ""},
+		"page unknown":             {"client_9", []string{"general"}, `asset "client_9" is not in config`, "", "client_9"},
+		"raw without":              {"client_1", []string{""}, "", "whose asset is not known", ""},
+		"raw unknown":              {"client_1", []string{"client_9"}, `asset "client_9" is not in config`, "", ""},
+		"captures differ":          {"client_1", []string{"client_1", "client_2"}, "", "captures that differ", ""},
+		"captures differ, general": {"general", []string{"general", "client_2"}, "", "captures that differ", ""},
+		"one capture without":      {"client_1", []string{"client_1", ""}, "", "captures that differ", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := newDB(t)
+			write(t, filepath.Join(dir, "config"), config)
+			var id string
+			for i, a := range c.captures {
+				p := filepath.Join(dir, "inbox", "note.md")
+				write(t, p, "note")
+				var err error
+				id, err = vault.Add(dir, p, vault.Capture{Source: "chat " + string(rune('a'+i)), Author: "agent", Sensitivity: "normal", Asset: a})
+				must(t, err)
+			}
+			text := strings.Replace(page(id), "asset: general\n", "asset: "+c.asset+"\n", 1)
+			if c.asset == "" {
+				text = strings.Replace(text, "asset: \n", "", 1)
+			}
+			write(t, filepath.Join(dir, "wiki/projects/example.md"), text)
+			r, err := vault.Validate(dir)
+			must(t, err)
+			if e := strings.Join(r.Errors, "\n"); (e == "") != (c.err == "") || !strings.Contains(e, c.err) {
+				t.Errorf("errors: want %q, got %q", c.err, e)
+			}
+			if w := strings.Join(r.Warnings, "\n"); c.err == "" && (w == "") != (c.warn == "") || !strings.Contains(w, c.warn) {
+				t.Errorf("warnings: want %q, got %q", c.warn, w)
+			}
+			docs, err := vault.Docs(dir)
+			must(t, err)
+			if len(docs) != 1 || docs[0].Asset != c.got {
+				t.Errorf("want asset %q, got %+v", c.got, docs)
+			}
+		})
+	}
+}
+
+// A database from before there were assets must still pass, or its hook blocks every commit.
+func TestDatabaseWithoutAssetsStillValidates(t *testing.T) {
+	dir := newDB(t)
+	write(t, filepath.Join(dir, "config"), `{"domains":["projects"],"max_attachment_bytes":1000}`)
+	p := filepath.Join(dir, "inbox", "note.md")
+	write(t, p, "note")
+	id, err := vault.Add(dir, p, vault.Capture{Source: "chat", Author: "agent", Sensitivity: "normal"})
+	must(t, err)
+	write(t, filepath.Join(dir, "wiki/projects/example.md"), strings.Replace(page(id), "asset: general\n", "", 1))
+	if r, err := vault.Validate(dir); err != nil || len(r.Errors) > 0 || len(r.Warnings) != 2 {
+		t.Error(r.Errors, r.Warnings, err)
+	}
+	for config, want := range map[string]string{
+		`["general","Client 1"]`: "lowercase letters", `["general","general"]`: "listed twice", `["general",""]`: "lowercase letters",
+	} {
+		write(t, filepath.Join(dir, "config"), `{"domains":["projects"],"max_attachment_bytes":1000,"assets":`+config+`}`)
+		if e := errs(t, dir); !strings.Contains(e, want) {
+			t.Error(config, e)
+		}
+	}
+}
+
+func TestAddKeepsTheAssetOfTheCapture(t *testing.T) {
+	for saved, want := range map[string]string{`,"asset":"client_1"`: "client_1", "": ""} {
+		dir := newDB(t)
+		p := filepath.Join(dir, "inbox", "note.md")
+		write(t, p, "note")
+		write(t, p+".meta.json", `{"source":"chat","author":"agent","date":"2026-01-31","sensitivity":"normal"`+saved+`}`)
+		_, err := vault.Add(dir, p, vault.Capture{Asset: "general"})
+		must(t, err)
+		raw, err := vault.Raw(dir)
+		if err != nil || len(raw) != 1 || raw[0].Asset != want {
+			t.Error("want", want, raw, err)
+		}
 	}
 }

@@ -12,7 +12,8 @@ import (
 func agentFrom(req *mcp.CallToolRequest) entity.Agent {
 	info := req.Extra.TokenInfo
 	name, _ := info.Extra["name"].(string)
-	return entity.Agent{ClientID: info.UserID, Name: name, Scopes: info.Scopes}
+	return entity.Agent{ClientID: info.UserID, Name: name, Scopes: info.Scopes, Roles: entity.RolesOf(info.Scopes),
+		Assets: entity.AssetsIn(info.Extra)}
 }
 
 func result(text string) *mcp.CallToolResult {

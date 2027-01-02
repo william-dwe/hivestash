@@ -22,7 +22,7 @@ func skillServer(t *testing.T) (db, base string, reader, trusted map[string]any)
 	db, socket := knowledgeBase(t)
 	srv := httptest.NewUnstartedServer(nil)
 	config := server.Config{BaseURL: "http://" + srv.Listener.Addr().String(), Password: password,
-		Database: filepath.Join(t.TempDir(), "signin.db"), Tools: server.Tools(db, socket, "", approvals(db))}
+		Database: filepath.Join(t.TempDir(), "signin.db"), Assets: assetsOf(db), Tools: server.Tools(db, socket, "", approvals(db))}
 	router, err := server.NewRouter(config)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func publish(t *testing.T, db string) {
 	}
 	for _, f := range folders {
 		if f.IsDir() {
-			_, _ = manage(db, f.Name(), "approve", f.Name()) // a bad one is refused
+			_, _ = manage(db, f.Name(), "approve", f.Name(), "-asset", "general") // a bad one is refused
 		}
 	}
 }

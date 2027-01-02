@@ -28,7 +28,7 @@ func TestKeys(t *testing.T) {
 	git(t, db, "init", "-q")
 	publish(t, db)
 	config := server.Config{BaseURL: "http://127.0.0.1:1", Password: "correct horse battery", Database: state,
-		Tools: server.Tools(db, filepath.Join(db, "none.sock"), "", "")}
+		Assets: assetsOf(db), Tools: server.Tools(db, filepath.Join(db, "none.sock"), "", "")}
 	mcp, err := server.NewRouter(config)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestKeys(t *testing.T) {
 	if code, _ := do(panel, "POST", "/keys", session, `{"name":"x","permission":"root"}`); code != 400 {
 		t.Error("made a key with an unknown permission:", code)
 	}
-	code, out := do(panel, "POST", "/keys", session, `{"name":"writer","permission":"save"}`)
+	code, out := do(panel, "POST", "/keys", session, `{"name":"writer","roles":["writer"],"assets":["general"]}`)
 	if code != 200 || json.Unmarshal([]byte(out), &in) != nil || in.Key == "" {
 		t.Fatal(code, out)
 	}

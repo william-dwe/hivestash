@@ -9,7 +9,7 @@ page. The rest of [phase 6](spec.md#shared-skills) is not built.
 - `list_skills` (name, description, version) and `get_skill` (`SKILL.md` and the skill's other
   files, each with its path). Both need `read`.
 - `propose_skill` (name, every file with its path, source, which agents it works with, what it
-  needs, sensitivity). It needs read and write. No tool approves a skill.
+  needs, sensitivity, asset). It needs both roles. No tool approves a skill.
 - The library is built here and starts empty.
 
 ## What counts as approved
@@ -19,6 +19,10 @@ A skill is served only if both hold:
 1. It is in the last commit (`HEAD`) of `hivestash-db`, under `skills/<name>/`. A file that is
    merely in the folder, edited or staged, is never served.
 2. Its name and version are in the owner's list, `approved-skills.json` in serve's state folder.
+
+The list also holds the skill's asset, and only agents that hold that asset can load it. A skill
+approved before there were assets has none, so no agent can, until the owner gives it one on the
+Review page.
 
 **A commit is not an approval.** These can commit to `hivestash-db`: the owner; the `committer`
 (which writes notes into `inbox/`, verification fields into `wiki/`, and into `skills/` what the
@@ -76,6 +80,8 @@ or too large, is listed by name only.
 - Approve and Remove refuse, and change no file, if they would write over or delete something
   that is in no commit: an edited, staged or untracked file. A difference in line ends alone does
   not count. Remove has by then withdrawn the approval.
+- The owner has to choose the asset; what the agent suggests is only shown. Approve is off until
+  then, and `serve` refuses without one too.
 - **Reject** drops the proposal.
 - **Remove** withdraws the approval first, then the `committer` deletes the files in one commit.
 - A skill committed by hand shows as **Not approved**, with the same review and Approve.
@@ -105,7 +111,7 @@ git add skills/<name> && git commit -m "add skill <name>" -- skills/<name>
 Then, where `serve` runs:
 
 ```sh
-docker compose exec serve hivestash skills approve <name>
+docker compose exec serve hivestash skills approve <name> -asset <asset>
 docker compose exec serve hivestash skills withdraw <name>
 ```
 

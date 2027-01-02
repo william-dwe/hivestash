@@ -10,6 +10,7 @@ import (
 	"authelia.com/provider/oauth2"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 
+	"github.com/william-dwe/hivestash/server/internal/entity"
 	"github.com/william-dwe/hivestash/server/internal/usecase"
 )
 
@@ -34,6 +35,11 @@ func NewTokenHandler(c TokenHandlerConfig) *TokenHandler {
 	return &TokenHandler{resource: c.BaseURL + "/mcp", provider: c.Provider, access: c.AccessUsecase, clients: c.ClientNames}
 }
 
+func withName(extra map[string]any, name string) map[string]any {
+	extra["name"] = name
+	return extra
+}
+
 // Verify checks an access token or a key for the MCP endpoint.
 func (h *TokenHandler) Verify(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
 	if strings.HasPrefix(token, usecase.KeyPrefix) {
@@ -42,15 +48,19 @@ func (h *TokenHandler) Verify(ctx context.Context, token string, _ *http.Request
 			return nil, auth.ErrInvalidToken
 		}
 		// A key is checked on every request, so this only has to outlast the request.
-		return &auth.TokenInfo{Extra: map[string]any{"name": a.Name}, UserID: a.ClientID, Scopes: a.Scopes,
+		return &auth.TokenInfo{Extra: withName(entity.SessionAssets(a.Assets), a.Name), UserID: a.ClientID, Scopes: a.Scopes,
 			Expiration: time.Now().Add(time.Minute)}, nil
 	}
 	use, ar, err := h.provider.IntrospectToken(ctx, token, oauth2.AccessToken, &oauth2.DefaultSession{})
 	if err != nil || use != oauth2.AccessToken || !slices.Contains(ar.GetGrantedResource(), h.resource) {
 		return nil, auth.ErrInvalidToken
 	}
+	var assets []string // a sign-in from before there were assets holds none
+	if s, ok := ar.GetSession().(*oauth2.DefaultSession); ok && s != nil {
+		assets = entity.AssetsIn(s.Extra)
+	}
 	return &auth.TokenInfo{
-		Extra:      map[string]any{"name": h.clients.ClientName(ar.GetClient().GetID())},
+		Extra:      withName(entity.SessionAssets(assets), h.clients.ClientName(ar.GetClient().GetID())),
 		UserID:     ar.GetClient().GetID(),
 		Scopes:     h.access.Effective(ar.GetGrantedScopes()),
 		Expiration: ar.GetSession().GetExpiresAt(oauth2.AccessToken),

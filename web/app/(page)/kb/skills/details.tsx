@@ -1,7 +1,7 @@
 import { approveSkill, rejectSkill, removeSkill } from "@/actions";
 import type { SkillReview } from "@/lib";
 import { day } from "./when";
-import { Choices, Decision, DecisionForm, Failed, Lock, Press, RemoveConfirm } from "./decide";
+import { AssetChoice, Choices, Decision, DecisionForm, Failed, Lock, Press, RemoveConfirm } from "./decide";
 import { Cancel, ReviewPopup } from "./review";
 
 const marks = { " ": "  ", "+": "+ ", "-": "- " };
@@ -9,12 +9,12 @@ const tone = { new: "good", changed: "warn", deleted: "bad", same: "", "will be 
 
 // Everything the owner sees before deciding. Every text is plain text: the panel API has already
 // written out the characters that would not show.
-export default function Details({ r }: { r: SkillReview }) {
+export default function Details({ r, assets }: { r: SkillReview; assets: string[] }) {
   const update = r.kind === "update";
   // Only an update marks what differs; otherwise every line is simply the file.
   const title = update ? `Review the update to ${r.name}` : `Review ${r.name}`;
   const facts = [
-    ["From", r.from], ["Source", r.source], ["Works with", r.works], ["Needs", r.needs],
+    ["From", r.from], ["Source", r.source], ["Works with", r.works], ["Needs", r.needs], ["Suggested asset", r.asset],
     ["Replaces", r.replaces && `Approved ${day(r.replaces)}`], ["Files changed", update ? `${r.changed} of ${r.files.length}` : ""],
   ].filter(([, v]) => v);
   return (
@@ -61,6 +61,7 @@ export default function Details({ r }: { r: SkillReview }) {
             <input type="hidden" name="id" value={r.id} />
             <input type="hidden" name="token" value={r.token} />
             <Lock>
+              <AssetChoice assets={assets} />
               <label className="tick">
                 <input type="checkbox" name="sensitive" defaultChecked={r.sensitive} />
                 <span><strong>Sensitive</strong><small>Only keys that include sensitive notes can load it.</small></span>

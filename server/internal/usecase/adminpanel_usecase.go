@@ -28,8 +28,8 @@ type AdminPanelUsecase interface {
 	Verify(ctx context.Context, id, version string, verified bool) error
 	Agents() ([]entity.Agent, error)
 	Revoke(client string) error
-	CreateKey(name, permission string, sensitive bool) (string, error)
-	SetPermission(id, permission string, sensitive bool) error
+	CreateKey(in KeyInput) (string, error)
+	SetAccess(id string, in KeyInput) error
 }
 
 type adminPanelUsecaseImpl struct {

@@ -23,6 +23,10 @@ func TestEarlierRulesAreNoAdditions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	old581, err := os.ReadFile("testdata/agents-581c51c.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		own   string
 		added bool
@@ -31,6 +35,8 @@ func TestEarlierRulesAreNoAdditions(t *testing.T) {
 		"earlier, CRLF":   {strings.ReplaceAll(string(old), "\n", "\r\n"), false},
 		"5b0712a":         {string(old5b), false},
 		"5b0712a, CRLF":   {strings.ReplaceAll(string(old5b), "\n", "\r\n"), false},
+		"581c51c":         {string(old581), false},
+		"581c51c, CRLF":   {strings.ReplaceAll(string(old581), "\n", "\r\n"), false},
 		"current":         {templates.Agents, false},
 		"earlier, edited": {string(old) + "Write in French.\n", true},
 		"the owner's own": {"Write in French.\n", true},
@@ -39,9 +45,11 @@ func TestEarlierRulesAreNoAdditions(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(c.own), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		writeConfig(t, dir)
 		uc := usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{HivestashDBReader: repository.NewHivestashDBReader(dir),
 			Rules: templates.Agents, EarlierRules: templates.EarlierAgents})
-		got, err := uc.Rules(entity.Agent{Scopes: []string{entity.ScopeRead}})
+		got, err := uc.Rules(holding(entity.ScopeRead))
+		got = strings.Replace(got, "\n# This connection\n\nAssets this connection holds: general\n", "", 1)
 		if err != nil || strings.HasPrefix(got, templates.Agents) == false || (got != templates.Agents) != c.added {
 			t.Error(name, err, len(got))
 		}

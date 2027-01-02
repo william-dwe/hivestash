@@ -25,7 +25,9 @@ const usage = `usage:
   hivestash index <db>                   regenerate index.md
   hivestash serve                        MCP tools and sign-in (settings from the environment)
   hivestash committer                    the only writer of a hivestash-db
-  hivestash skills approve <name>        read a committed skill and let agents load it; run where serve runs
+  hivestash skills approve <name> -asset A
+                                         read a committed skill and let agents that hold the asset load it;
+                                         run where serve runs
   hivestash skills withdraw <name>       stop serving it
   hivestash hash-password                hash the owner password read from stdin
   hivestash agents <sign-in db>          list sign-ins

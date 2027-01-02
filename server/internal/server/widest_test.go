@@ -55,7 +55,7 @@ func (p *panel) restart() {
 // approve approves client once more, as one more device would.
 func (p *panel) approve(client, grant string, sensitive bool, scope string) map[string]any {
 	p.t.Helper()
-	form := url.Values{"password": {password}, "grant": {grant}}
+	form := choice(grant)
 	if sensitive {
 		form.Set("sensitive", "yes")
 	}
@@ -66,11 +66,7 @@ func (p *panel) approve(client, grant string, sensitive bool, scope string) map[
 	if scope != "" {
 		q.Set("scope", scope)
 	}
-	res, err := noFollow.PostForm(p.base+"/authorize?"+q.Encode(), form)
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	res.Body.Close()
+	res := consent(p.t, p.base+"/authorize?"+q.Encode(), password, form)
 	loc, _ := url.Parse(res.Header.Get("Location"))
 	status, out := token(p.t, p.base, url.Values{"grant_type": {"authorization_code"}, "client_id": {client},
 		"code": {loc.Query().Get("code")}, "redirect_uri": {back}, "code_verifier": {own}})
@@ -175,7 +171,14 @@ func TestListShowsWidestLiveAccess(t *testing.T) {
 			p := newPanel(t, server.Config{})
 			client := register(t, p.base, back)
 			sign := func(i in) map[string]any {
-				return p.signInOffline(client, i.grant, i.sensitive)
+				if i.grant != "maintain" {
+					return p.signInOffline(client, i.grant, i.sensitive)
+				}
+				// The page no longer offers it, but earlier sign-ins have it.
+				tok := p.signInOffline(client, "capture", i.sensitive)
+				p.sql(`UPDATE ops SET data = replace(data, '"capture"', '"maintain"')`)
+				p.restart()
+				return tok
 			}
 			older, latest := sign(c.older), sign(c.latest)
 			p.shows(client, c.want)

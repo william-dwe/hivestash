@@ -1,21 +1,19 @@
 import { revoke } from "@/actions";
+import { AssetBadge } from "@/app/component/ui/badges";
 import Confirm from "@/app/component/ui/confirm";
 import Icon from "@/app/component/ui/icons";
 import type { Agent } from "@/lib";
+import { general } from "./asset-names";
+import EditKey from "./edit-key";
 import KeyValue from "./key-value";
-import { ChangePermission } from "./permission";
 import { SetupButton } from "./setup";
 
 const when = (at: string) => at.slice(0, 16).replace("T", " ");
-const permissions = ["read", "capture", "save", "maintain"];
-// The words of the dropdown (permission.tsx). Maintain has no tools of its own yet, so it reads as capture.
-const words: Record<string, string> = { read: "Read only", capture: "Read and write", maintain: "Read and write", save: "Only add notes" };
+const roleNames: Record<string, string> = { reader: "Reader", writer: "Writer" };
 
-export default function KeyRow({ a, url }: { a: Agent; url: string }) {
-  const permission = permissions.find((p) => a.scopes.includes(p)) ?? "";
+export default function KeyRow({ a, url, assets }: { a: Agent; url: string; assets: string[] }) {
+  const roles = a.roles ?? [], held = [...(a.assets ?? [])].sort((x, y) => Number(y === general) - Number(x === general));
   const sensitive = a.scopes.includes("sensitive");
-  const listed = permission === "maintain" ? "capture" : permission;
-  const choice = listed !== "save" && sensitive ? `${listed}+sensitive` : listed;
   return (
     <div className="key-row">
       <div className="who">
@@ -25,16 +23,18 @@ export default function KeyRow({ a, url }: { a: Agent; url: string }) {
         </div>
       </div>
       {a.key && <KeyValue name={a.name} value={a.token ?? ""} />}
-      <span className="grow" />
-      {a.key ? (
-        <ChangePermission key={choice} client={a.client} name={a.name} value={choice} />
-      ) : (
-        <>
-          <span className="badge">{words[permission] ?? permission}</span>
-          {sensitive && <span className="badge warn">sensitive</span>}
-        </>
-      )}
+      <div className="holds">
+        <div>
+          {roles.map((r) => <span key={r} className="badge">{roleNames[r] ?? r}</span>)}
+          {sensitive && <span className="badge warn">Sensitive</span>}
+        </div>
+        <div>
+          {held.map((h) => <AssetBadge key={h} asset={h} />)}
+          {held.length === 0 && <span className="badge warn">Assets not set</span>}
+        </div>
+      </div>
       <div className="row-buttons">
+        {a.key && <EditKey client={a.client} name={a.name} assets={assets} value={{ roles, assets: held, sensitive }} />}
         {a.token && <SetupButton name={a.name} value={a.token} url={url} />}
         <form action={revoke}>
           <input type="hidden" name="client" value={a.client} />

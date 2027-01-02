@@ -22,6 +22,7 @@ var EarlierAgents = []string{
 	"af8b0d9da4dcb71fb75699b8076170389abf0195c51800f7cc134f05aa01f14b",
 	"0b33863323ba22581cc3657f4d107b9eb66dfd66e0466b63c44bab650c6c165d",
 	"39cf1f0910463953bda24fb200ec0cdaccb5bfa52f1f05c3683827081f94d6d5",
+	"7080524987a086b889ae44b457df20ca345f4f8da5fa009754a697c1e0b9f4ff",
 }
 
 var domainRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
@@ -40,7 +41,7 @@ func Init(dir string, domains []string) error {
 	}
 	config, err := json.MarshalIndent(map[string]any{
 		"domains": domains, "access_mode": "private", "blocklist": []string{}, "hosts": []string{},
-		"max_attachment_bytes": 5 << 20,
+		"max_attachment_bytes": 5 << 20, "assets": []string{"general"},
 	}, "", "  ")
 	if err != nil {
 		return err

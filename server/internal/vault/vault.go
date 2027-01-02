@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,6 +21,20 @@ type Config struct {
 	Blocklist          []string `json:"blocklist"`
 	Hosts              []string `json:"hosts"`
 	MaxAttachmentBytes int64    `json:"max_attachment_bytes"`
+	// Assets are what notes may belong to: "general", and one name per client.
+	Assets []string `json:"assets"`
+}
+
+var assetRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+// Assets returns the assets dir/config lists. If that cannot be read none is known, and
+// a name that is not valid is not one.
+func Assets(dir string) []string {
+	c, err := LoadConfig(dir)
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(c.Assets, func(a string) bool { return !assetRe.MatchString(a) })
 }
 
 // LoadConfig reads dir/config.

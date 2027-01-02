@@ -20,7 +20,7 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	const limit = 1 << 20
-	put(t, db, "config", `{"domains":["projects"],"max_attachment_bytes":1048576}`)
+	put(t, db, "config", `{"domains":["projects"],"assets":["general"],"max_attachment_bytes":1048576}`)
 	git(t, db, "init", "-q")
 	socket := filepath.Join(t.TempDir(), "c.sock")
 	l, err := net.Listen("unix", socket)
@@ -32,6 +32,7 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 	defer writer.Close()
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.NewRouter(server.Config{BaseURL: "http://" + srv.Listener.Addr().String(), Password: password,
+		Assets:    assetsOf(db),
 		Tools:     server.Tools(db, socket, "", ""),
 		NoteLimit: repository.NewHivestashDBReader(db).MaxBytes,
 	})
@@ -76,14 +77,14 @@ func TestNoteLimitIsTheConfiguredOne(t *testing.T) {
 		}
 	}
 	// The owner lowers the limit; nothing is restarted.
-	put(t, db, "config", `{"domains":["projects"],"max_attachment_bytes":10}`)
+	put(t, db, "config", `{"domains":["projects"],"assets":["general"],"max_attachment_bytes":10}`)
 	if out, ok := save("eleven char"); ok || !strings.Contains(out, "at most 10 ") {
 		t.Error("after the change:", ok, out)
 	}
-	// A broken configuration stops saving, not reading.
-	put(t, db, "config", `{"domains":`)
+	// A broken configuration stops saving. No asset is known then, so that nothing is anybody's.
 	_, reader := agent(t, srv.URL, "capture", false)
-	if out, ok := call(t, srv.URL, reader, "search", map[string]any{"query": "small"}); !ok {
+	put(t, db, "config", `{"domains":`)
+	if out, ok := call(t, srv.URL, reader, "search", map[string]any{"query": "small"}); ok || !isNotSet(out) {
 		t.Error("search with a broken config:", out)
 	}
 	if out, ok := save("text"); ok {

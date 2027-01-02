@@ -29,7 +29,7 @@ func TestVerifyAndRaw(t *testing.T) {
 		}
 	}
 	const page = "wiki/projects/lamp.md"
-	write(page, "---\nid: 01J0000000000000000000000A\ntitle: Lamp\nverification_status: unverified\nsensitivity: normal\n---\nA lamp.\n")
+	write(page, "---\nid: 01J0000000000000000000000A\ntitle: Lamp\nverification_status: unverified\nasset: general\nsensitivity: normal\n---\nA lamp.\n")
 	raw := "raw/" + strings.Repeat("ab", 32)
 	write(raw+".md", "# Lamp notes\nbulbs\n")
 	write(raw+".meta.json", `{"captures":[{"source":"chat","author":"tester","date":"2030-01-02","sensitivity":"normal"}]}`)

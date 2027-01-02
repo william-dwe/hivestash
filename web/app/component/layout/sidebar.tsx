@@ -36,6 +36,7 @@ export default function Sidebar() {
       <div id="menu" className={open ? "menu open" : "menu"}>
         <nav aria-label="Main">
           <Link {...link("/keys")}><Icon name="link" />Endpoint &amp; Key</Link>
+          <Link {...link("/review")}><Icon name="review" />Review</Link>
           <div className="nav-group">
             <Link {...link("/kb/wiki")} aria-current={inKb ? "page" : undefined}>
               <Icon name="book" />Knowledge Base

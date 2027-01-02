@@ -31,20 +31,16 @@ func git(t *testing.T, dir string, args ...string) string {
 	return string(out)
 }
 
-// agent signs in with the given scope and returns its tokens.
+// agent signs in with the given scope, for what is in general, and returns its tokens.
 func agent(t *testing.T, base, grant string, sensitive bool) (string, map[string]any) {
 	t.Helper()
 	redirect := "https://agent.example/cb"
 	client := register(t, base, redirect)
-	form := url.Values{"password": {password}, "grant": {grant}}
+	form := choice(grant, "general")
 	if sensitive {
 		form.Set("sensitive", "yes")
 	}
-	res, err := noFollow.PostForm(base+"/authorize?"+query(base, client, redirect).Encode(), form)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
+	res := consent(t, base+"/authorize?"+query(base, client, redirect).Encode(), password, form)
 	loc, _ := url.Parse(res.Header.Get("Location"))
 	status, out := token(t, base, url.Values{"grant_type": {"authorization_code"}, "client_id": {client},
 		"code": {loc.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier}})
@@ -87,7 +83,7 @@ func TestSaveRecallAndHiding(t *testing.T) {
 	defer writer.Close()
 
 	state := filepath.Join(t.TempDir(), "signin.db")
-	config := server.Config{Database: state, Tools: server.Tools(db, socket, "", "")}
+	config := server.Config{Database: state, Assets: assetsOf(db), Tools: server.Tools(db, socket, "", "")}
 	srv := httptest.NewUnstartedServer(nil)
 	config.BaseURL, config.Password = "http://"+srv.Listener.Addr().String(), password
 	first, err := server.NewRouter(config)
@@ -126,14 +122,14 @@ func TestSaveRecallAndHiding(t *testing.T) {
 		}
 	}
 
-	page := "---\nid: " + secret + "X\ntitle: Ledger\naliases: [Cash Book]\nsensitivity: sensitive\ndomain: projects\n---\nlighthouse money\n"
+	page := "---\nid: " + secret + "X\ntitle: Ledger\naliases: [Cash Book]\nasset: general\nsensitivity: sensitive\ndomain: projects\n---\nlighthouse money\n"
 	write := func(name, text string) {
 		if err := os.WriteFile(filepath.Join(db, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	write("wiki/projects/ledger.md", page)
-	write("wiki/projects/open.md", "---\nid: open\ntitle: Open\nsensitivity: normal\ndomain: projects\nrelations:\n  uses: [Ledger]\n---\nSee [[Ledger]] about the lighthouse.\n\n## Part\n\ndetail\n")
+	write("wiki/projects/open.md", "---\nid: open\ntitle: Open\nasset: general\nsensitivity: normal\ndomain: projects\nrelations:\n  uses: [Ledger]\n---\nSee [[Ledger]] about the lighthouse.\n\n## Part\n\ndetail\n")
 
 	out, _ := call(t, base, reader, "search", map[string]any{"query": "lighthouse"})
 	if !strings.Contains(out, open) || strings.Contains(out, secret) || strings.Contains(out, "Ledger") || !strings.Contains(out, "UNPROCESSED") {
@@ -150,7 +146,7 @@ func TestSaveRecallAndHiding(t *testing.T) {
 	// Every form of link the validator accepts.
 	for _, link := range []string{"[[Ledger]]", "[[ledger]]", "[[ Ledger ]]", "[[Cash Book]]", "[[cash book|label]]", "[[Ledger#Part]]",
 		"[[Cash Book#Part|label]]", "[[Cash Book|two\nlines]]", "[[" + secret + "X]]", "[[" + secret + "X#Part|label]]", "**[[Cash Book]]**"} {
-		write("wiki/projects/links.md", "---\nid: links\ntitle: Links\nsensitivity: normal\n---\nbefore "+link+" after\n")
+		write("wiki/projects/links.md", "---\nid: links\ntitle: Links\nasset: general\nsensitivity: normal\n---\nbefore "+link+" after\n")
 		if out, ok := call(t, base, reader, "read_page", map[string]any{"page": "Links"}); !ok || !strings.Contains(strings.ReplaceAll(out, "*", ""), "before [[hidden]] after") {
 			t.Errorf("link %q is not masked: %s", link, out)
 		}

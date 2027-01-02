@@ -44,6 +44,7 @@ func Raw(dir string) ([]entity.Document, error) {
 		var meta Meta
 		if side, err := readShown(root, path.Join("raw", m[1]+metaSuffix)); err == nil && json.Unmarshal(side, &meta) == nil && len(meta.Captures) > 0 {
 			c := meta.Captures[0]
+			d.Asset = meta.Asset()
 			d.Sensitive, d.Source, d.Author, d.Date = meta.Sensitive(), c.Source, c.Author, c.Date
 		}
 		if utf8.Valid(b) {

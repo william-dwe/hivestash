@@ -1,4 +1,9 @@
 {
+  "assets": [
+    "general",
+    "client_1",
+    "client_2"
+  ],
   "access_mode": "private",
   "blocklist": [],
   "domains": [

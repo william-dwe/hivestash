@@ -38,6 +38,9 @@ type Config struct {
 	// Nil, or a public address, always asks for the password.
 	Dashboard usecase.SessionUsecase
 
+	// Tickets ties the two steps of the consent page together. Nil makes the usual store.
+	Tickets usecase.TicketUsecase
+
 	// An optional client ID created by hand.
 	ClientID, ClientRedirect string
 
@@ -45,6 +48,9 @@ type Config struct {
 	Tools func(*mcp.Server)
 	// NoteLimit is the most bytes one note may hold. Nil leaves requests to the library's limit.
 	NoteLimit func() (int64, error)
+
+	// Assets says which assets a sign-in may be approved for. Nil knows none.
+	Assets func() []string
 
 	// MetadataClient fetches client ID metadata documents. Nil means the guarded client,
 	// which refuses private and other special-use addresses. Tests replace it.
@@ -64,21 +70,32 @@ func Tools(dir, socket, alertURL, approvals string) func(*mcp.Server) {
 	if approvals != "" {
 		proposals = filepath.Join(filepath.Dir(approvals), proposedSkills)
 	}
-	proposer := mcptool.NewProposalHandler(usecase.NewSkillProposalUsecase(repository.NewSkillProposalRepository(proposals)))
+	reader := repository.NewHivestashDBReader(dir)
+	proposer := mcptool.NewProposalHandler(usecase.NewSkillProposalUsecase(repository.NewSkillProposalRepository(proposals), reader))
 	documents := mcptool.NewDocumentHandler(usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{
-		HivestashDBReader:     repository.NewHivestashDBReader(dir),
+		HivestashDBReader:     reader,
 		SearchIndexRepository: repository.NewSearchIndexRepository(),
 		Rules:                 templates.Agents,
 		EarlierRules:          templates.EarlierAgents,
 		SkillApprovals:        repository.NewSkillApprovalRepository(approvals),
 	}))
 	submissions := mcptool.NewSubmissionHandler(usecase.NewCaptureUsecase(client.NewCommitterClient(socket),
-		client.NewAlertClient(alertURL)))
+		client.NewAlertClient(alertURL), reader))
 	return func(s *mcp.Server) {
 		documents.Register(s)
 		submissions.Register(s)
 		proposer.Register(s)
 	}
+}
+
+// assetList makes a usecase.AssetList of a function.
+type assetList func() []string
+
+func (f assetList) Assets() []string {
+	if f == nil {
+		return nil
+	}
+	return f()
 }
 
 // NewRouter builds the handler for one address.
@@ -109,16 +126,19 @@ func NewRouter(c Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	access := usecase.NewAccessUsecase(sessions, c.Public)
+	access := usecase.NewAccessUsecase(sessions, c.Public, assetList(c.Assets))
 	if c.ClientID != "" {
 		if err := access.Register(c.ClientID, "manual client", []string{c.ClientRedirect}); err != nil {
 			return nil, err
 		}
 	}
+	if c.Tickets == nil {
+		c.Tickets = usecase.NewConsentTickets()
+	}
 	metadata := oauth.NewMetadataHandler(c.BaseURL)
 	agents := oauth.NewAgentHandler(access)
 	consent := oauth.NewConsentHandler(oauth.ConsentHandlerConfig{BaseURL: c.BaseURL, Public: c.Public, Provider: provider,
-		OwnerUsecase: owner, AccessUsecase: access, ClientNames: sessions, Dashboard: c.Dashboard})
+		OwnerUsecase: owner, AccessUsecase: access, ClientNames: sessions, Dashboard: c.Dashboard, Tickets: c.Tickets})
 	tokens := oauth.NewTokenHandler(oauth.TokenHandlerConfig{BaseURL: c.BaseURL, Provider: provider,
 		AccessUsecase: access, ClientNames: sessions})
 
@@ -173,6 +193,7 @@ func NewCommitterRouter(notes repository.HivestashDBWriter, push bool, alertURL 
 	mux.HandleFunc("POST /capture", h.Save)
 	mux.HandleFunc("POST /verify", h.Verify)
 	mux.HandleFunc("POST /skill", h.Skill)
+	mux.HandleFunc("POST /assign", h.Assign)
 	return mux
 }
 
@@ -205,6 +226,12 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 		SkillProposalRepository: repository.NewSkillProposalRepository(proposals),
 		CommitterClient:         client.NewCommitterClient(c.Socket),
 	}))
+	assets := adminpanel.NewAssetHandler(usecase.NewAssetPanelUsecase(usecase.AssetPanelUsecaseConfig{
+		HivestashDBReader:       reader,
+		SkillApprovalRepository: approvals,
+		AgentRepository:         repository.NewAgentRepository(c.Database),
+		CommitterClient:         client.NewCommitterClient(c.Socket),
+	}))
 	panel := usecase.NewAdminPanelUsecase(usecase.AdminPanelUsecaseConfig{
 		SkillApprovalRepository: approvals,
 		OwnerUsecase:            owner,
@@ -232,6 +259,10 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 	mux.HandleFunc("POST /skill/approve", sessions.SignedIn(skills.Approve))
 	mux.HandleFunc("POST /skill/reject", sessions.SignedIn(skills.Reject))
 	mux.HandleFunc("POST /skill/remove", sessions.SignedIn(skills.Remove))
+	mux.HandleFunc("GET /assets", sessions.SignedIn(assets.Assets))
+	mux.HandleFunc("GET /unassigned", sessions.SignedIn(assets.Unassigned))
+	mux.HandleFunc("GET /move", sessions.SignedIn(assets.Movable))
+	mux.HandleFunc("POST /assign", sessions.SignedIn(assets.Assign))
 	mux.HandleFunc("GET /endpoint", sessions.SignedIn(agents.Endpoint(c.URL)))
 	return mux, nil
 }

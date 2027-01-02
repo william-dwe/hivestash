@@ -21,7 +21,7 @@ docker compose exec serve hivestash revoke /state/private.db <client id>
 
 ## Keys
 
-The web app can make a key for one agent use, with its own name and permission, under
+The web app can make a key for one agent use, with its own name, roles and assets, under
 "Endpoint & Key". It is sent as `Authorization: Bearer hsk_...` and accepted on the private
 address only. It does not expire: revoke it when the use ends. Apps that sign in with the owner
 password work as before. Keys are an addition to the spec.
@@ -45,6 +45,7 @@ controls the `serve` container can mark pages verified.
 - [ ] Two agents on two devices save and recall a note
 - [ ] The same login works in both modes
 - [x] An agent without permission cannot find a sensitive note through any tool (automated test)
+- [x] An agent cannot find anything of an asset it does not hold through any tool (automated test)
 
 ## Not done yet
 

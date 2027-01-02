@@ -36,16 +36,17 @@ func idDatabase(t *testing.T) string {
 		}
 	}
 	page := func(id, title, sensitivity string) string {
-		return "---\nid: " + id + "\ntitle: " + title + "\ntype: concept\nsensitivity: " + sensitivity + "\n---\nmade-up words\n"
+		return "---\nid: " + id + "\ntitle: " + title + "\ntype: concept\nasset: general\nsensitivity: " + sensitivity + "\n---\nmade-up words\n"
 	}
+	write("config", config)
 	write("wiki/life/open.md", page(openPage, "Open page", "normal"))
 	write("wiki/life/secret.md", page(secretPage, "Secret page", "sensitive"))
 	// A page that mentions the open ID, so that the words alone would also match it.
-	write("wiki/life/mention.md", "---\nid: mention\ntitle: "+openPage+"\nsensitivity: normal\n---\n"+openPage+" "+openPage+"\n")
+	write("wiki/life/mention.md", "---\nid: mention\ntitle: "+openPage+"\nasset: general\nsensitivity: normal\n---\n"+openPage+" "+openPage+"\n")
 	write("inbox/open-note.txt", "an open made-up note\n")
-	write("inbox/open-note.txt.meta.json", `{"sensitivity":"normal"}`)
+	write("inbox/open-note.txt.meta.json", `{"sensitivity":"normal","asset":"general"}`)
 	write("inbox/secret-note.txt", "a hidden made-up note\n")
-	write("inbox/secret-note.txt.meta.json", `{"sensitivity":"sensitive"}`)
+	write("inbox/secret-note.txt.meta.json", `{"sensitivity":"sensitive","asset":"general"}`)
 	for id, sensitivity := range map[string]string{openRaw: "normal", secretRaw: "sensitive"} {
 		hash := strings.Repeat(id, 4)
 		write("raw/"+hash+".md", "a made-up original\n")
@@ -78,7 +79,7 @@ func TestOwnerSearchesByID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := skill.Approve(context.Background(), tidy.Name, tidy.Version, nil); err != nil {
+	if err := skill.Approve(context.Background(), tidy.Name, tidy.Version, "general", nil); err != nil {
 		t.Fatal(err)
 	}
 	panel := usecase.NewAdminPanelUsecase(usecase.AdminPanelUsecaseConfig{HivestashDBReader: reader,
@@ -122,7 +123,7 @@ func TestAgentSearchByIDKeepsPermissions(t *testing.T) {
 	uc := usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{HivestashDBReader: repository.NewHivestashDBReader(dir),
 		SearchIndexRepository: repository.NewSearchIndexRepository()})
 	search := func(q string, f entity.Filter, scopes ...string) ([]entity.Hit, error) {
-		return uc.Search(context.Background(), entity.Agent{Scopes: scopes}, q, f)
+		return uc.Search(context.Background(), holding(scopes...), q, f)
 	}
 	for _, scope := range []string{entity.ScopeRead, entity.ScopeCapture, entity.ScopeMaintain} {
 		for _, id := range []string{openPage, "open-note"} {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -21,6 +22,8 @@ type CommitterClient interface {
 	Save(ctx context.Context, sub entity.Submission) (string, error)
 	Verify(ctx context.Context, path, version string, verified bool) error
 	Skill(ctx context.Context, c entity.SkillChange) error
+	// Assign returns ErrRefused with the reason if the items cannot have that asset.
+	Assign(ctx context.Context, change entity.AssetChange) error
 }
 
 type committerClientImpl struct{ socket string }
@@ -41,6 +44,11 @@ func (r committerClientImpl) Verify(ctx context.Context, path, version string, v
 
 func (r committerClientImpl) Skill(ctx context.Context, c entity.SkillChange) error {
 	_, err := r.post(ctx, "/skill", c)
+	return err
+}
+
+func (r committerClientImpl) Assign(ctx context.Context, change entity.AssetChange) error {
+	_, err := r.post(ctx, "/assign", change)
 	return err
 }
 
@@ -75,6 +83,9 @@ func (r committerClientImpl) post(ctx context.Context, route string, in any) (st
 	}
 	if res.StatusCode >= http.StatusInternalServerError {
 		return "", errorlist.ErrCommitFailed
+	}
+	if why, ok := strings.CutPrefix(strings.TrimSpace(string(out)), errorlist.ErrRefused.Error()+": "); ok && res.StatusCode == http.StatusUnprocessableEntity {
+		return "", fmt.Errorf("%w: %s", errorlist.ErrRefused, why)
 	}
 	if res.StatusCode != http.StatusOK {
 		return "", errors.New(strings.TrimSpace(string(out)))

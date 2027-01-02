@@ -31,6 +31,10 @@ type AccessUsecase interface {
 	Register(id, name string, redirects []string) error
 	// Grant returns the scopes for an approval, or false if the choice is not a permission.
 	Grant(choice string, sensitive, offline bool) ([]string, bool)
+	// GrantAssets returns the assets for an approval, or false if one is not in the config.
+	GrantAssets(picked []string) ([]string, bool)
+	// Assets are those the owner may pick from, general first.
+	Assets() []string
 	// Effective returns what granted scopes are worth on this address.
 	Effective(granted []string) []string
 	// Key returns the agent a key was made for. Keys work on the private address only.
@@ -40,12 +44,24 @@ type AccessUsecase interface {
 type accessUsecaseImpl struct {
 	clients ClientStore
 	public  bool
+	assets  AssetList
 	mu      sync.Mutex
 }
 
-// NewAccessUsecase applies the public rules if public is set.
-func NewAccessUsecase(clients ClientStore, public bool) AccessUsecase {
-	return &accessUsecaseImpl{clients: clients, public: public}
+// NewAccessUsecase applies the public rules if public is set. Nil assets knows none.
+func NewAccessUsecase(clients ClientStore, public bool, assets AssetList) AccessUsecase {
+	return &accessUsecaseImpl{clients: clients, public: public, assets: assets}
+}
+
+func (u *accessUsecaseImpl) Assets() []string {
+	if u.assets == nil {
+		return nil
+	}
+	return generalFirst(u.assets.Assets())
+}
+
+func (u *accessUsecaseImpl) GrantAssets(picked []string) ([]string, bool) {
+	return pickAssets(u.Assets(), picked)
 }
 
 // IsLoopback reports whether host names this machine.

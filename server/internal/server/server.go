@@ -65,6 +65,7 @@ func wire() wiring {
 			Database:  filepath.Join(state, strings.ToLower(mode)+".db"),
 			Tools:     Tools(db, socket, os.Getenv("HIVESTASH_ALERT_URL"), filepath.Join(state, approvedSkills)),
 			NoteLimit: repository.NewHivestashDBReader(db).MaxBytes,
+			Assets:    repository.NewHivestashDBReader(db).Assets,
 		}
 		if !public {
 			config.Dashboard = dashboard

@@ -11,8 +11,8 @@ import (
 
 // Skills returns the approved skills this agent may know about.
 func (u *knowledgeUsecaseImpl) Skills(ctx context.Context, agent entity.Agent) ([]entity.Skill, error) {
-	if !agent.CanRead() {
-		return nil, errorlist.ErrCannotRead
+	if err := mayRead(agent, u.knowledge.Assets()); err != nil {
+		return nil, err
 	}
 	skills, err := u.knowledge.CommittedSkills(ctx)
 	if err != nil {
@@ -27,11 +27,14 @@ func (u *knowledgeUsecaseImpl) Skills(ctx context.Context, agent entity.Agent) (
 		}
 	}
 	skills = approvedOnly(skills, approved)
-	return slices.DeleteFunc(skills, func(s entity.Skill) bool { return s.Sensitive && !agent.CanSeeSensitive() }), nil
+	known := u.knowledge.Assets()
+	return slices.DeleteFunc(skills, func(s entity.Skill) bool {
+		return !maySee(agent, known, item{asset: s.Asset, sensitive: s.Sensitive})
+	}), nil
 }
 
 // approvedOnly keeps the committed skills whose exact version the owner approved, each with
-// the sensitivity the owner chose.
+// the sensitivity and the asset the owner chose.
 func approvedOnly(committed []entity.Skill, approved map[string]entity.SkillApproval) []entity.Skill {
 	var out []entity.Skill
 	for _, s := range committed {
@@ -42,6 +45,7 @@ func approvedOnly(committed []entity.Skill, approved map[string]entity.SkillAppr
 		if a.Sensitive != nil {
 			s.Sensitive = *a.Sensitive
 		}
+		s.Asset = a.Asset
 		out = append(out, s)
 	}
 	return out
