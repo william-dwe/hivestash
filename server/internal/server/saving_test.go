@@ -26,7 +26,7 @@ func savingDB(t *testing.T) string {
 	if err := templates.Init(db, []string{"projects"}); err != nil {
 		t.Fatal(err)
 	}
-	put(t, db, lampPage, "---\nid: 01J0000000000000000000000A\ntitle: Lamp\nverification_status: unverified\nsensitivity: normal\n---\nA lamp.\n")
+	put(t, db, lampPage, "---\nid: 01J0000000000000000000000A\ntitle: Lamp\nverification_status: unverified\nasset: general\nsensitivity: normal\n---\nA lamp.\n")
 	git(t, db, "init", "-q")
 	git(t, db, "add", "-A")
 	git(t, db, "-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-q", "-m", "start")
@@ -70,7 +70,7 @@ func post(h http.Handler, route string, in map[string]any) (int, string) {
 }
 
 func note(key string) map[string]any {
-	return map[string]any{"text": "the made-up comet", "source": "chat", "author": "tester", "request_key": key}
+	return map[string]any{"text": "the made-up comet", "source": "chat", "author": "tester", "asset": "general", "request_key": key}
 }
 
 func verdict(t *testing.T, db string) map[string]any {
@@ -279,7 +279,7 @@ func TestLeftoverNotes(t *testing.T) {
 			t.Error("the same note:", code, id, commits(t, db)-start)
 		}
 	}
-	if m := git(t, db, "show", "HEAD:inbox/SAME.md.meta.json"); m != meta+`k"}` {
+	if m := git(t, db, "show", "HEAD:inbox/SAME.md.meta.json"); m != meta+`k","asset":"general"}` {
 		t.Error("metadata:", m)
 	}
 	if code, id := post(h, "/capture", note("k2")); code != 200 || id == "CUT" || commits(t, db) != start+2 {

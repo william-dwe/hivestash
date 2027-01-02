@@ -42,7 +42,12 @@ func (h *AgentHandler) Revoke(w http.ResponseWriter, r *http.Request) {
 
 type keyInput struct {
 	Client, Name, Permission string
+	Roles, Assets            []string
 	Sensitive                bool
+}
+
+func (in keyInput) access() usecase.KeyInput {
+	return usecase.KeyInput{Name: in.Name, Permission: in.Permission, Roles: in.Roles, Assets: in.Assets, Sensitive: in.Sensitive}
 }
 
 // CreateKey makes a key and returns it, this once.
@@ -51,7 +56,7 @@ func (h *AgentHandler) CreateKey(w http.ResponseWriter, r *http.Request) {
 	if !input(w, r, &in) {
 		return
 	}
-	key, err := h.panel.CreateKey(in.Name, in.Permission, in.Sensitive)
+	key, err := h.panel.CreateKey(in.access())
 	if err != nil {
 		fail(w, err)
 		return
@@ -65,7 +70,7 @@ func (h *AgentHandler) SetPermission(w http.ResponseWriter, r *http.Request) {
 	if !input(w, r, &in) {
 		return
 	}
-	if err := h.panel.SetPermission(in.Client, in.Permission, in.Sensitive); err != nil {
+	if err := h.panel.SetAccess(in.Client, in.access()); err != nil {
 		fail(w, err)
 		return
 	}

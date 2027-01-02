@@ -46,6 +46,9 @@ type Config struct {
 	// NoteLimit is the most bytes one note may hold. Nil leaves requests to the library's limit.
 	NoteLimit func() (int64, error)
 
+	// Assets says which assets a sign-in may be approved for. Nil knows none.
+	Assets func() []string
+
 	// MetadataClient fetches client ID metadata documents. Nil means the guarded client,
 	// which refuses private and other special-use addresses. Tests replace it.
 	MetadataClient *retryablehttp.Client
@@ -64,21 +67,32 @@ func Tools(dir, socket, alertURL, approvals string) func(*mcp.Server) {
 	if approvals != "" {
 		proposals = filepath.Join(filepath.Dir(approvals), proposedSkills)
 	}
-	proposer := mcptool.NewProposalHandler(usecase.NewSkillProposalUsecase(repository.NewSkillProposalRepository(proposals)))
+	reader := repository.NewHivestashDBReader(dir)
+	proposer := mcptool.NewProposalHandler(usecase.NewSkillProposalUsecase(repository.NewSkillProposalRepository(proposals), reader))
 	documents := mcptool.NewDocumentHandler(usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{
-		HivestashDBReader:     repository.NewHivestashDBReader(dir),
+		HivestashDBReader:     reader,
 		SearchIndexRepository: repository.NewSearchIndexRepository(),
 		Rules:                 templates.Agents,
 		EarlierRules:          templates.EarlierAgents,
 		SkillApprovals:        repository.NewSkillApprovalRepository(approvals),
 	}))
 	submissions := mcptool.NewSubmissionHandler(usecase.NewCaptureUsecase(client.NewCommitterClient(socket),
-		client.NewAlertClient(alertURL)))
+		client.NewAlertClient(alertURL), reader))
 	return func(s *mcp.Server) {
 		documents.Register(s)
 		submissions.Register(s)
 		proposer.Register(s)
 	}
+}
+
+// assetList makes a usecase.AssetList of a function.
+type assetList func() []string
+
+func (f assetList) Assets() []string {
+	if f == nil {
+		return nil
+	}
+	return f()
 }
 
 // NewRouter builds the handler for one address.
@@ -109,7 +123,7 @@ func NewRouter(c Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	access := usecase.NewAccessUsecase(sessions, c.Public)
+	access := usecase.NewAccessUsecase(sessions, c.Public, assetList(c.Assets))
 	if c.ClientID != "" {
 		if err := access.Register(c.ClientID, "manual client", []string{c.ClientRedirect}); err != nil {
 			return nil, err

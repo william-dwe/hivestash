@@ -28,6 +28,7 @@ type HivestashDBReader interface {
 	SkillFolder(ctx context.Context, name string) (id string, files []entity.CommittedFile, err error)
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
 	MaxBytes() (int64, error)  // the most one note may hold
+	Assets() []string          // the assets its config lists; none if that cannot be read
 }
 
 type hivestashDBReaderImpl struct{ dir string }
@@ -40,6 +41,8 @@ func (r hivestashDBReaderImpl) Docs() ([]entity.Document, error) { return vault.
 func (r hivestashDBReaderImpl) Raw() ([]entity.Document, error) { return vault.Raw(r.dir) }
 
 func (r hivestashDBReaderImpl) MaxBytes() (int64, error) { return maxBytes(r.dir) }
+
+func (r hivestashDBReaderImpl) Assets() []string { return vault.Assets(r.dir) }
 
 func (r hivestashDBReaderImpl) OwnRules() (string, error) {
 	// Every reading agent is shown this, so a link leading out of the database is not followed.
@@ -59,6 +62,7 @@ func (r hivestashDBReaderImpl) OwnRules() (string, error) {
 // calls must not overlap.
 type HivestashDBWriter interface {
 	MaxBytes() (int64, error)
+	Assets() []string
 	// Recover finishes or undoes a change that was cut off. Call it before the others.
 	Recover(ctx context.Context) error
 	// Find returns the id of a note this author already committed under the request key, or "".
@@ -121,6 +125,8 @@ func OpenHivestashDBWriter(ctx context.Context, dir string) (HivestashDBWriter, 
 func (r hivestashDBWriterImpl) Close() error { return r.lock.Close() }
 
 func (r hivestashDBWriterImpl) MaxBytes() (int64, error) { return maxBytes(r.dir) }
+
+func (r hivestashDBWriterImpl) Assets() []string { return vault.Assets(r.dir) }
 
 func maxBytes(dir string) (int64, error) {
 	cfg, err := vault.LoadConfig(dir)
@@ -218,7 +224,8 @@ func (r hivestashDBWriterImpl) restore(ctx context.Context, head, meta, note str
 }
 
 func capture(sub entity.Submission, date string) vault.Capture {
-	c := vault.Capture{Source: sub.Source, Author: sub.Author, Date: date, Sensitivity: "normal", RequestKey: sub.RequestKey}
+	c := vault.Capture{Source: sub.Source, Author: sub.Author, Date: date, Sensitivity: "normal",
+		RequestKey: sub.RequestKey, Asset: sub.Asset}
 	if sub.Sensitive {
 		c.Sensitivity = "sensitive"
 	}
@@ -232,7 +239,13 @@ func (r hivestashDBWriterImpl) Leftover(sub entity.Submission) (id, date string)
 	metas, _ := filepath.Glob(filepath.Join(r.dir, "inbox", "*.md.meta.json"))
 	for _, p := range metas {
 		var m vault.Capture
-		if b, err := os.ReadFile(p); err != nil || json.Unmarshal(b, &m) != nil || m != capture(sub, m.Date) {
+		if b, err := os.ReadFile(p); err != nil || json.Unmarshal(b, &m) != nil {
+			continue
+		}
+		if m.Asset == "" { // from before there were assets; Add writes the one given now
+			m.Asset = sub.Asset
+		}
+		if m != capture(sub, m.Date) {
 			continue
 		}
 		note := strings.TrimSuffix(p, ".meta.json")

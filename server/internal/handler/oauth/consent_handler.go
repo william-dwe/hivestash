@@ -126,7 +126,8 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 	typed := r.PostForm.Has("password")
 	password, choice := r.PostForm.Get("password"), r.PostForm.Get("grant")
 	sensitive := r.PostForm.Get("sensitive") == "yes"
-	for _, k := range []string{"password", "grant", "sensitive"} {
+	picked := r.PostForm["asset"] // never from the address, which the app writes
+	for _, k := range []string{"password", "grant", "sensitive", "asset"} {
 		r.PostForm.Del(k)
 		r.Form.Del(k)
 	}
@@ -175,6 +176,7 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 			err = h.owner.Check(password)
 		}
 		scopes, chosen := h.access.Grant(choice, sensitive, ar.GetRequestedScopes().Has(entity.ScopeOffline))
+		assets, known := h.access.GrantAssets(picked)
 		switch {
 		case errors.Is(err, errNoPassword):
 			view.Error, status = "Enter the owner password.", http.StatusUnauthorized
@@ -182,14 +184,14 @@ func (h *ConsentHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 			view.Error, status = "Too many failed attempts. Try again later.", http.StatusTooManyRequests
 		case err != nil:
 			view.Error, status = "Wrong password.", http.StatusUnauthorized
-		case !chosen:
+		case !chosen || !known:
 			view.Error, status = "Choose a scope.", http.StatusBadRequest
 		default:
 			for _, scope := range scopes {
 				ar.GrantScope(scope)
 			}
 			ar.GrantResource(h.resource)
-			res, err := h.provider.NewAuthorizeResponse(ctx, ar, &oauth2.DefaultSession{Subject: "owner"})
+			res, err := h.provider.NewAuthorizeResponse(ctx, ar, &oauth2.DefaultSession{Subject: "owner", Extra: entity.SessionAssets(assets)})
 			if err != nil {
 				logError("authorize", err)
 				h.provider.WriteAuthorizeError(ctx, w, ar, err)

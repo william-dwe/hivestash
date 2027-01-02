@@ -66,7 +66,7 @@ func (p *process) listening() bool {
 }
 
 func (p *process) save(text, key string) (string, error) {
-	return client.NewCommitterClient(p.socket).Save(context.Background(), entity.Submission{Text: text, Source: "chat", Author: "tester", RequestKey: key})
+	return client.NewCommitterClient(p.socket).Save(context.Background(), entity.Submission{Text: text, Source: "chat", Author: "tester", Asset: "general", RequestKey: key})
 }
 
 func eventually(t *testing.T, what string, ok func() bool) {

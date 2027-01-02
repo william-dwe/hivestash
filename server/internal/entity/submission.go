@@ -7,6 +7,7 @@ type Submission struct {
 	Source     string `json:"source"`
 	Author     string `json:"author"`
 	Sensitive  bool   `json:"sensitive"`
+	Asset      string `json:"asset"`
 	RequestKey string `json:"request_key"`
 }
 

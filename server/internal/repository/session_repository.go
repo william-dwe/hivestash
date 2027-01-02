@@ -90,6 +90,9 @@ func OpenSessionRepository(path string) (*SessionRepository, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := addKeyLists(db); err != nil {
+		return nil, err
+	}
 	_, err = j.replay()
 	return j, err
 }
@@ -294,7 +297,24 @@ func openExisting(path string) (*sql.DB, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, err
 	}
-	return sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return nil, err
+	}
+	// The commands may read the file before a server of this version has opened it.
+	if err := addKeyLists(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// sessionAssets are the assets a sign-in was approved for. One from before holds none.
+func sessionAssets(s oauth2.Session) []string {
+	if session, ok := s.(*oauth2.DefaultSession); ok && session != nil {
+		return entity.AssetsIn(session.Extra)
+	}
+	return nil
 }
 
 // live returns the grant behind every token that still works: the server's own lookups,
@@ -336,7 +356,8 @@ func (j *SessionRepository) live(renewing map[string]string) ([]oauth2.Requester
 }
 
 // Agents lists the clients that hold a sign-in recorded in the database at path. A client
-// may be signed in several times, so each line shows the widest of what is still live.
+// may be signed in several times, so each line shows the widest of what is still live, all
+// together. Each sign-in keeps only its own.
 func Agents(path string) ([]entity.Agent, error) {
 	db, err := openExisting(path)
 	if err != nil {
@@ -364,7 +385,8 @@ func Agents(path string) ([]entity.Agent, error) {
 		if op == "client" {
 			names[s.ID] = s.Name
 		} else if s.At.UnixNano() > revoked {
-			found[s.Client] = entity.Agent{ClientID: s.Client, Name: names[s.Client], Since: time.Unix(at, 0), Scopes: s.Granted}
+			found[s.Client] = entity.Agent{ClientID: s.Client, Name: names[s.Client], Since: time.Unix(at, 0), Scopes: s.Granted,
+				Assets: sessionAssets(s.Session)}
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -380,11 +402,12 @@ func Agents(path string) ([]entity.Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	held := map[string][][]string{}
+	held, assets := map[string][][]string{}, map[string][]string{}
 	unrenewable := map[string]bool{}
 	for _, req := range live {
 		id := req.GetClient().GetID()
 		held[id] = append(held[id], req.GetGrantedScopes())
+		assets[id] = append(assets[id], sessionAssets(req.GetSession())...)
 		// A client that cannot renew has an access token and no refresh record.
 		// Its line is dated by the latest of those.
 		if _, ok := found[id]; !ok {
@@ -398,6 +421,12 @@ func Agents(path string) ([]entity.Agent, error) {
 	for id, scopes := range held {
 		a := found[id]
 		a.Scopes = entity.Widest(scopes...)
+		slices.Sort(assets[id])
+		a.Assets = slices.Compact(assets[id])
+		found[id] = a
+	}
+	for id, a := range found {
+		a.Roles = entity.RolesOf(a.Scopes)
 		found[id] = a
 	}
 	made, err := keys(db)
@@ -431,7 +460,7 @@ type AgentRepository interface {
 	Agents() ([]entity.Agent, error)
 	Revoke(client string) error
 	AddKey(a entity.Agent, hash string) error
-	SetKeyScopes(id string, scopes []string) error
+	SetKeyAccess(a entity.Agent) error
 }
 
 type agentRepositoryImpl struct{ database string }

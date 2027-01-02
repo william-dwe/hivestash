@@ -33,8 +33,8 @@ func (h *SkillHandler) Review(w http.ResponseWriter, r *http.Request) {
 }
 
 type decision struct {
-	ID, Token, Name string
-	Sensitive       bool
+	ID, Token, Name, Asset string
+	Sensitive              bool
 }
 
 func (h *SkillHandler) decide(w http.ResponseWriter, r *http.Request, do func(decision) error) {
@@ -51,7 +51,7 @@ func (h *SkillHandler) decide(w http.ResponseWriter, r *http.Request, do func(de
 
 // Approve approves what the owner was shown.
 func (h *SkillHandler) Approve(w http.ResponseWriter, r *http.Request) {
-	h.decide(w, r, func(d decision) error { return h.skills.Approve(r.Context(), d.ID, d.Token, d.Sensitive) })
+	h.decide(w, r, func(d decision) error { return h.skills.Approve(r.Context(), d.ID, d.Token, d.Asset, d.Sensitive) })
 }
 
 // Reject drops a proposal.

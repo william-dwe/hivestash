@@ -18,7 +18,7 @@ func TestPanelNeedsTheOwner(t *testing.T) {
 	if err := templates.Init(db, []string{"projects"}); err != nil {
 		t.Fatal(err)
 	}
-	page := "---\nid: ledger\ntitle: Ledger\naliases: [Cash Book]\nsensitivity: sensitive\ndomain: projects\n---\nlighthouse money\n"
+	page := "---\nid: ledger\ntitle: Ledger\naliases: [Cash Book]\nasset: general\nsensitivity: sensitive\ndomain: projects\n---\nlighthouse money\n"
 	if err := os.WriteFile(filepath.Join(db, "wiki/projects/ledger.md"), []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}

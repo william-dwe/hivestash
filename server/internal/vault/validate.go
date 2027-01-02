@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/william-dwe/hivestash/server/internal/entity"
 )
 
 var (
@@ -20,7 +22,7 @@ var (
 	statuses  = []string{"draft", "active", "paused", "done", "superseded", "archived"}
 	relations = []string{"uses", "part_of", "depends_on", "implements", "supersedes", "contradicts"}
 	known     = []string{"id", "title", "type", "subtype", "status", "domain", "labels", "verification_status",
-		"visibility", "sensitivity", "updated", "verified_at", "verified_by", "sources", "aliases", "relations"}
+		"visibility", "sensitivity", "updated", "verified_at", "verified_by", "sources", "aliases", "relations", "asset"}
 	listFields = []string{"labels", "sources", "aliases"}
 
 	ulidRe       = regexp.MustCompile(`^[0-7][0-9A-HJKMNP-TV-Z]{25}$`)
@@ -39,6 +41,7 @@ type Capture struct {
 	Date        string `json:"date"`
 	Sensitivity string `json:"sensitivity"`
 	RequestKey  string `json:"request_key,omitempty"`
+	Asset       string `json:"asset,omitempty"`
 }
 
 // Meta is the file kept beside a raw item. It is not part of the item's hash.
@@ -51,14 +54,23 @@ func (m Meta) Sensitive() bool {
 	return slices.ContainsFunc(m.Captures, func(c Capture) bool { return c.Sensitivity != "normal" })
 }
 
-// Page is a wiki page that could be parsed.
+// Asset returns the asset all captures agree on, or "" if one has none or they differ.
+func (m Meta) Asset() string {
+	if len(m.Captures) == 0 || slices.ContainsFunc(m.Captures, func(c Capture) bool { return c.Asset != m.Captures[0].Asset }) {
+		return ""
+	}
+	return m.Captures[0].Asset
+}
+
+// Page is a wiki page that could be parsed. Asset is empty if only the owner may see it.
 type Page struct {
+	Asset                                      string
 	Path, ID, Title, Type, Domain, Sensitivity string
 	aliases, links                             []string
 }
 
 // hidesLinks is what Docs leads to when the names of a hidden file may be unknown.
-const hidesLinks = "until this is fixed, agents that may not see sensitive pages see links to unknown pages as hidden"
+const hidesLinks = "until this is fixed, agents that may not see this page see links to unknown pages as hidden"
 
 // Report is the result of checking a vault. Errors fail it; warnings do not.
 type Report struct {
@@ -70,6 +82,40 @@ type Report struct {
 
 func (r *Report) errf(path, format string, a ...any) {
 	r.Errors = append(r.Errors, path+": "+fmt.Sprintf(format, a...))
+}
+
+func (r *Report) warnf(path, format string, a ...any) {
+	r.Warnings = append(r.Warnings, path+": "+fmt.Sprintf(format, a...))
+}
+
+const ownerOnly = "until this is fixed, only the owner sees it"
+
+// cited returns what a page names as its raw sources: in its settings and in its text.
+func cited(f map[string]field, body string) []string {
+	refs := slices.Clone(f["sources"].list)
+	if s := f["sources"].scalar; s != "" { // not valid, but may hold one
+		refs = append(refs, s)
+	}
+	for _, c := range citeRe.FindAllStringSubmatch(codeRe.ReplaceAllString(body, ""), -1) {
+		refs = append(refs, c[1])
+	}
+	return refs
+}
+
+// pageAsset returns the asset a page belongs to, or "" if it says none or cites anything that
+// is not known to belong to that asset or to general.
+func pageAsset(f map[string]field, body string, raw map[string]Meta) string {
+	asset := f["asset"].scalar
+	for _, ref := range cited(f, body) {
+		ids := matches(raw, ref)
+		if len(ids) == 0 || slices.ContainsFunc(ids, func(id string) bool {
+			from := raw[id].Asset()
+			return from != asset && from != entity.AssetGeneral
+		}) {
+			return ""
+		}
+	}
+	return asset
 }
 
 func isDate(s string) bool {
@@ -119,6 +165,14 @@ func loadRaw(r *Report, dir string, cfg Config) (map[string]Meta, error) {
 				if c.Source == "" || c.Author == "" || !isDate(c.Date) || c.Sensitivity != "normal" && c.Sensitivity != "sensitive" {
 					r.errf(rel, "each capture needs source, author, date (YYYY-MM-DD) and sensitivity")
 				}
+			}
+			for _, c := range m.Captures {
+				if c.Asset != "" && !slices.Contains(cfg.Assets, c.Asset) {
+					r.errf(rel, "asset %q is not in config", c.Asset)
+				}
+			}
+			if m.Asset() == "" {
+				r.warnf(rel, "no asset, or captures that differ in it; "+ownerOnly)
 			}
 			metas[id] = m
 			return
@@ -181,6 +235,7 @@ func Validate(dir string) (Report, error) {
 	if err != nil {
 		return r, err
 	}
+	checkAssets(&r, cfg)
 	raw, err := loadRaw(&r, dir, cfg)
 	if err != nil {
 		return r, err
@@ -227,6 +282,20 @@ func Validate(dir string) (Report, error) {
 	return r, nil
 }
 
+func checkAssets(r *Report, cfg Config) {
+	for i, a := range cfg.Assets {
+		if !assetRe.MatchString(a) {
+			r.errf("config", "asset %q: a name is lowercase letters, digits, _ and -, at most 64", a)
+		}
+		if slices.Contains(cfg.Assets[:i], a) {
+			r.errf("config", "asset %q is listed twice", a)
+		}
+	}
+	if len(cfg.Assets) > 0 && !slices.Contains(cfg.Assets, entity.AssetGeneral) {
+		r.warnf("config", "assets does not list %q, so no note can be for every agent", entity.AssetGeneral)
+	}
+}
+
 func checkPage(r *Report, rel, text string, cfg Config, raw map[string]Meta) (Page, bool) {
 	f, body, err := parsePage(text)
 	if err != nil {
@@ -250,7 +319,7 @@ func checkPage(r *Report, rel, text string, cfg Config, raw map[string]Meta) (Pa
 		}
 	}
 	get := func(k string) string { return f[k].scalar }
-	if get("sensitivity") != "normal" && !namesKnown(f) {
+	if (get("sensitivity") != "normal" || get("asset") != "" && get("asset") != entity.AssetGeneral) && !namesKnown(f) {
 		r.Warnings = append(r.Warnings, rel+": its id, title or aliases are not clear; "+hidesLinks)
 	}
 	oneOf := func(k string, allowed []string, required bool) {
@@ -279,6 +348,11 @@ func checkPage(r *Report, rel, text string, cfg Config, raw map[string]Meta) (Pa
 	oneOf("verification_status", []string{"unverified", "verified"}, true)
 	oneOf("visibility", []string{"private", "public"}, true)
 	oneOf("sensitivity", []string{"normal", "sensitive"}, true)
+	if get("asset") == "" {
+		r.warnf(rel, "no asset; "+ownerOnly)
+	} else if !slices.Contains(cfg.Assets, get("asset")) {
+		r.errf(rel, "asset %q is not in config", get("asset"))
+	}
 	if !isDate(get("updated")) {
 		r.errf(rel, "updated must be a date (YYYY-MM-DD)")
 	}
@@ -307,6 +381,11 @@ func checkPage(r *Report, rel, text string, cfg Config, raw map[string]Meta) (Pa
 		}
 		if raw[ids[0]].Sensitive() && get("sensitivity") != "sensitive" {
 			r.errf(rel, "cites sensitive source %s, so the page must be sensitive", ref)
+		}
+		if a, from := get("asset"), raw[ids[0]].Asset(); a != "" && from == "" {
+			r.warnf(rel, "cites source %s, whose asset is not known; %s", ref, ownerOnly)
+		} else if a != "" && from != a && from != entity.AssetGeneral {
+			r.errf(rel, "cites source %s of asset %q, so it cannot belong to %q", ref, from, a)
 		}
 		if where == "source" {
 			sources[ids[0]] = true
@@ -341,7 +420,7 @@ func checkPage(r *Report, rel, text string, cfg Config, raw map[string]Meta) (Pa
 	}
 
 	p := Page{Path: rel, ID: get("id"), Title: get("title"), Type: get("type"), Domain: get("domain"),
-		Sensitivity: get("sensitivity"), aliases: f["aliases"].list}
+		Sensitivity: get("sensitivity"), Asset: pageAsset(f, body, raw), aliases: f["aliases"].list}
 	for _, m := range linkRe.FindAllStringSubmatch(prose, -1) {
 		p.links = append(p.links, m[1])
 	}

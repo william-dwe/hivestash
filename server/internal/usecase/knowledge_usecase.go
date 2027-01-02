@@ -1,10 +1,10 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -59,42 +59,69 @@ func (u *knowledgeUsecaseImpl) visible(agent entity.Agent) ([]entity.Document, e
 	if err != nil {
 		return nil, errorlist.ErrKnowledgeBase
 	}
-	if agent.CanSeeSensitive() {
-		return all, nil
-	}
-	hidden, open := map[string]bool{}, map[string]bool{}
-	unsure := false
+	known := u.knowledge.Assets()
+	n := names{hidden: map[string]bool{}, open: map[string]bool{}}
 	var out []entity.Document
 	for _, d := range all {
-		names := hidden
-		if !d.Sensitive {
+		into := n.hidden
+		if maySee(agent, known, item{asset: d.Asset, sensitive: d.Sensitive}) {
 			out = append(out, d)
-			names = open
+			into = n.open
+		} else {
+			n.unsure = n.unsure || d.NamesUnclear
 		}
-		unsure = unsure || d.Unreadable
 		stem := strings.TrimSuffix(filepath.Base(d.Path), ".md")
-		for _, n := range append([]string{d.ID, d.Title, stem}, d.Aliases...) {
-			names[strings.ToLower(n)] = true
+		for _, name := range append([]string{d.ID, d.Title, stem}, d.Aliases...) {
+			if name != "" {
+				into[strings.ToLower(name)] = true
+			}
 		}
-	}
-	// While the names of some hidden page are unknown, a name is shown only if an open page has it.
-	hides := func(name string) bool {
-		name = strings.ToLower(strings.TrimSpace(name))
-		return hidden[name] || unsure && !open[name]
 	}
 	for i := range out {
-		out[i].Text = redact(out[i], hidden, hides)
+		out[i].Text = redact(out[i], n)
 	}
 	return out, nil
 }
 
-func redact(d entity.Document, hidden map[string]bool, hides func(string) bool) string {
+// names are what the pages and notes are known by, in lower case.
+type names struct {
+	hidden, open map[string]bool
+	unsure       bool // some hidden page may have names that are not known
+}
+
+// hides reports whether a link to name must not be shown. A name that an open page has says
+// nothing of a hidden page with the same one. A note's text comes from an agent, which could
+// otherwise write a name and read back whether a hidden page has it, so there every name
+// without an open page is hidden.
+func (n names) hides(name string, inbox bool) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	return !n.open[name] && (inbox || n.unsure || n.hidden[name])
+}
+
+// hidesTarget is hides for a relation, which may hold more than a name, such as "Name#Part".
+func (n names) hidesTarget(target string) bool {
+	target = strings.ToLower(strings.TrimSpace(target))
+	if n.open[target] {
+		return false
+	}
+	if n.unsure {
+		return true
+	}
+	for name := range n.hidden {
+		if strings.Contains(target, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func redact(d entity.Document, n names) string {
 	text := d.Text
 	if !d.Inbox {
 		text = strings.ReplaceAll(text, "\r\n", "\n") // as pages are parsed
 	}
 	text = linkRe.ReplaceAllStringFunc(text, func(l string) string {
-		if hides(linkRe.FindStringSubmatch(l)[1]) {
+		if n.hides(linkRe.FindStringSubmatch(l)[1], d.Inbox) {
 			return "[[hidden]]"
 		}
 		return l
@@ -104,22 +131,21 @@ func redact(d entity.Document, hidden map[string]bool, hides func(string) bool) 
 	if !ok || d.Inbox {
 		return text
 	}
-	if _, rel, found := strings.Cut(head, "\nrelations:"); found {
-		clean := rel
-		names := slices.Collect(maps.Keys(hidden))
-		for _, n := range d.Relations {
-			if hides(n) {
-				names = append(names, n)
-			}
+	before, relations, found := strings.Cut(head, "\nrelations:")
+	targets := slices.DeleteFunc(slices.Clone(d.Relations), func(t string) bool { return t == "" })
+	if found && len(targets) > 0 {
+		// Longest first, so that a name inside another one does not split it.
+		slices.SortFunc(targets, func(a, b string) int { return len(b) - len(a) })
+		for i, t := range targets {
+			targets[i] = regexp.QuoteMeta(t)
 		}
-		// Longest first, so that a name inside another one does not leave the rest behind.
-		slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
-		for _, n := range names {
-			if n != "" {
-				clean = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(n)).ReplaceAllString(clean, "hidden")
+		relations = regexp.MustCompile(strings.Join(targets, "|")).ReplaceAllStringFunc(relations, func(t string) string {
+			if n.hidesTarget(t) {
+				return "hidden"
 			}
-		}
-		head = strings.Replace(head, rel, clean, 1)
+			return t
+		})
+		head = before + "\nrelations:" + relations
 	}
 	return head + "\n---\n" + body
 }
@@ -132,12 +158,14 @@ func (u *knowledgeUsecaseImpl) Rules(agent entity.Agent) (string, error) {
 	if err != nil {
 		return "", errorlist.ErrKnowledgeBase
 	}
+	rules := u.rules
 	// An untouched copy of earlier rules adds nothing.
 	sum := sha256.Sum256([]byte(strings.ReplaceAll(own, "\r\n", "\n")))
-	if own == "" || own == u.rules || slices.Contains(u.earlier, hex.EncodeToString(sum[:])) {
-		return u.rules, nil
+	if own != "" && own != u.rules && !slices.Contains(u.earlier, hex.EncodeToString(sum[:])) {
+		rules += "\n# The owner's additions and overrides\n\n" + own
 	}
-	return u.rules + "\n# The owner's additions and overrides\n\n" + own, nil
+	held := strings.Join(heldAssets(agent, u.knowledge.Assets()), ", ")
+	return strings.TrimRight(rules, "\n") + "\n\n# This connection\n\nAssets this connection holds: " + cmp.Or(held, "none") + "\n", nil
 }
 
 func (u *knowledgeUsecaseImpl) Search(ctx context.Context, agent entity.Agent, query string, f entity.Filter) ([]entity.Hit, error) {

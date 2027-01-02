@@ -13,6 +13,7 @@ type Skill struct {
 	Name, Description string
 	Version           string // a hash of every file in the folder
 	Sensitive         bool
+	Asset             string      // from the owner's approval; empty shows it to nobody
 	Files             []SkillFile // SKILL.md first
 }
 
@@ -31,6 +32,7 @@ type SkillProposal struct {
 	Author           string // from the sign-in, never from the agent's text
 	WorksWith, Needs []string
 	Sensitivity      string // "normal", "sensitive" or "" if not given
+	Asset            string // where the agent suggests it belongs; the owner decides
 	Proposed         time.Time
 }
 
@@ -40,6 +42,8 @@ type SkillApproval struct {
 	Date    string `json:"date,omitempty"`
 	// Sensitive is what the owner chose. Nil leaves it to the skill's front matter.
 	Sensitive *bool `json:"sensitive,omitempty"`
+	// Asset is what the owner chose. Without one no agent gets the skill.
+	Asset string `json:"asset,omitempty"`
 }
 
 // UnmarshalJSON also reads an entry of the list's first form, which was the version alone.

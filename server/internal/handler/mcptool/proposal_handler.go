@@ -38,6 +38,7 @@ type proposalArgs struct {
 	WorksWith   []string       `json:"works_with,omitempty" jsonschema:"the agents it works with"`
 	Needs       []string       `json:"needs,omitempty" jsonschema:"operating systems, programs and tools it needs"`
 	Sensitivity string         `json:"sensitivity,omitempty" jsonschema:"normal or sensitive; missing counts as sensitive"`
+	Asset       string         `json:"asset,omitempty" jsonschema:"one of the assets get_rules lists; may be left out if there is only one"`
 }
 
 // Propose is propose_skill.
@@ -47,7 +48,7 @@ func (h *ProposalHandler) Propose(_ context.Context, req *mcp.CallToolRequest, a
 		files[i] = entity.SkillFile{Path: f.Path, Text: f.Content}
 	}
 	err := h.proposals.Propose(agentFrom(req), usecase.SkillProposalInput{Name: a.Name, Files: files, Source: a.Source,
-		WorksWith: a.WorksWith, Needs: a.Needs, Sensitivity: a.Sensitivity})
+		WorksWith: a.WorksWith, Needs: a.Needs, Sensitivity: a.Sensitivity, Asset: a.Asset})
 	if err != nil {
 		return nil, nil, err
 	}

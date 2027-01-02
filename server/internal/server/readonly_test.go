@@ -24,7 +24,7 @@ func knowledgeBase(t *testing.T) (db, socket string) {
 		t.Fatal(err)
 	}
 	for name, sensitivity := range map[string]string{"open": "normal", "ledger": "sensitive"} {
-		page := "---\nid: " + name + "\ntitle: " + name + "\nsensitivity: " + sensitivity + "\ndomain: projects\n---\nlighthouse " + name + "\n"
+		page := "---\nid: " + name + "\ntitle: " + name + "\nasset: general\nsensitivity: " + sensitivity + "\ndomain: projects\n---\nlighthouse " + name + "\n"
 		if err := os.WriteFile(filepath.Join(db, "wiki/projects", name+".md"), []byte(page), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +75,7 @@ func readOnly(t *testing.T, base, db string, tok map[string]any, sensitive bool)
 
 func TestReadOnlySignIn(t *testing.T) {
 	db, socket := knowledgeBase(t)
-	config := server.Config{Database: filepath.Join(t.TempDir(), "signin.db"), Tools: server.Tools(db, socket, "", "")}
+	config := server.Config{Database: filepath.Join(t.TempDir(), "signin.db"), Assets: assetsOf(db), Tools: server.Tools(db, socket, "", "")}
 	srv := httptest.NewUnstartedServer(nil)
 	config.BaseURL, config.Password = "http://"+srv.Listener.Addr().String(), password
 	current, err := server.NewRouter(config)
@@ -126,7 +126,7 @@ func TestReadOnlySignIn(t *testing.T) {
 	client := register(t, base, redirect)
 	q := query(base, client, redirect)
 	q.Set("scope", "read capture maintain save offline_access")
-	res, err := noFollow.PostForm(base+"/authorize?"+q.Encode(), url.Values{"password": {password}, "grant": {"read"}})
+	res, err := noFollow.PostForm(base+"/authorize?"+q.Encode(), url.Values{"password": {password}, "grant": {"read"}, "asset": {"general"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestReadOnlySignIn(t *testing.T) {
 func TestReadOnlyKeys(t *testing.T) {
 	db, socket := knowledgeBase(t)
 	state := filepath.Join(t.TempDir(), "private.db")
-	base := start(t, server.Config{Database: state, Tools: server.Tools(db, socket, "", "")})
+	base := start(t, server.Config{Database: state, Assets: assetsOf(db), Tools: server.Tools(db, socket, "", "")})
 	panel, err := server.NewAdminPanelRouter(server.AdminPanelConfig{Dir: db, Database: state, Password: password})
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestReadOnlyKeys(t *testing.T) {
 	}
 	session = in.Session
 	key := func(name, permission string, sensitive string) map[string]any {
-		code, out := do("/keys", `{"name":"`+name+`","permission":"`+permission+`","sensitive":`+sensitive+`}`)
+		code, out := do("/keys", `{"name":"`+name+`","assets":["general"],"permission":"`+permission+`","sensitive":`+sensitive+`}`)
 		if code != 200 || json.Unmarshal([]byte(out), &in) != nil {
 			t.Fatal(code, out)
 		}
@@ -213,7 +213,7 @@ func TestReadOnlyKeys(t *testing.T) {
 		}
 	}
 	set := func(permission string, sensitive string) int {
-		code, _ := do("/permission", `{"client":"`+id+`","permission":"`+permission+`","sensitive":`+sensitive+`}`)
+		code, _ := do("/permission", `{"client":"`+id+`","assets":["general"],"permission":"`+permission+`","sensitive":`+sensitive+`}`)
 		return code
 	}
 
@@ -248,7 +248,7 @@ func TestReadOnlyKeys(t *testing.T) {
 func TestPublicReadOnlyNeverShowsSensitive(t *testing.T) {
 	db, socket := knowledgeBase(t)
 	const address = "https://hivestash.example.com" // as behind a proxy that ends TLS
-	h, err := server.NewRouter(server.Config{BaseURL: address, Public: true, Password: password, Tools: server.Tools(db, socket, "", "")})
+	h, err := server.NewRouter(server.Config{BaseURL: address, Public: true, Password: password, Assets: assetsOf(db), Tools: server.Tools(db, socket, "", "")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestPublicReadOnlyNeverShowsSensitive(t *testing.T) {
 	redirect := "https://agent.example/cb"
 	client := register(t, srv.URL, redirect)
 	res, err := noFollow.PostForm(srv.URL+"/authorize?"+query(address, client, redirect).Encode(),
-		url.Values{"password": {password}, "grant": {"read"}, "sensitive": {"yes"}})
+		url.Values{"password": {password}, "grant": {"read"}, "asset": {"general"}, "sensitive": {"yes"}})
 	if err != nil {
 		t.Fatal(err)
 	}

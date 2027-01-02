@@ -25,7 +25,7 @@ func fail(w http.ResponseWriter, err error) {
 		status = http.StatusTooManyRequests
 	case errors.Is(err, errorlist.ErrRefused):
 		status = http.StatusUnprocessableEntity
-	case errors.Is(err, errorlist.ErrBadKey):
+	case errors.Is(err, errorlist.ErrBadKey), errors.Is(err, errorlist.ErrBadAsset):
 		status = http.StatusBadRequest
 	case errors.Is(err, errorlist.ErrNoSuchPage), errors.Is(err, errorlist.ErrNoSuchSkill):
 		status = http.StatusNotFound

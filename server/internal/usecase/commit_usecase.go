@@ -65,6 +65,9 @@ func (u *commitUsecaseImpl) Save(ctx context.Context, sub entity.Submission) (st
 	if strings.TrimSpace(sub.Text) == "" || sub.Author == "" || sub.Source == "" {
 		return "", fmt.Errorf("%w: text, source and author are required", errorlist.ErrRefused)
 	}
+	if !slices.Contains(u.notes.Assets(), sub.Asset) {
+		return "", fmt.Errorf("%w: a note needs an asset that is in the config", errorlist.ErrRefused)
+	}
 	for _, f := range []struct {
 		name, value string
 		most        int

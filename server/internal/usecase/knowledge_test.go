@@ -19,14 +19,14 @@ func TestUnreadablePageIsHidden(t *testing.T) {
 	for name, page := range map[string]string{
 		"bad line":          moonHead + "sensitivity: sensitive\nnot valid\n---\nsecret comet\n",
 		"says it is normal": moonHead + "sensitivity: normal\nnot valid\n---\nsecret comet\n",
-		"never closed":      moonHead + "sensitivity: sensitive\nsecret comet\n",
+		"never closed":      moonHead + "asset: general\nsensitivity: sensitive\nsecret comet\n",
 		"no settings":       "secret comet\n",
 		"title on two lines": "---\nid: 01MADEUPMADEUPMADEUPMADEUP\ntitle: >\n  Broken Moon\naliases: Cheese Ball\n" +
-			"sensitivity: sensitive\n---\nsecret comet\n",
+			"asset: general\nsensitivity: sensitive\n---\nsecret comet\n",
 		"alias not a list": "---\nid: 01MADEUPMADEUPMADEUPMADEUP\ntitle: Broken Moon\naliases: Cheese Ball\n" +
-			"sensitivity: sensitive\n---\nsecret comet\n",
+			"asset: general\nsensitivity: sensitive\n---\nsecret comet\n",
 		"misspelled title": "---\nid: 01MADEUPMADEUPMADEUPMADEUP\nTitle: Broken Moon\naliases: [Cheese Ball]\n" +
-			"sensitivity: sensitive\n---\nsecret comet\n",
+			"asset: general\nsensitivity: sensitive\n---\nsecret comet\n",
 		"a symlink": "",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -47,16 +47,17 @@ func TestUnreadablePageIsHidden(t *testing.T) {
 				write("wiki/life/moon-file.md", page)
 			}
 			links := "[[Broken Moon]] [[broken moon#Part|text]] [[Cheese Ball]] [[moon-file]] [[01MADEUPMADEUPMADEUPMADEUP]]"
-			open := "---\nid: open\ntitle: Open\nsensitivity: normal\nrelations:\n  uses: [Broken Moon, Cheese Ball, Lamp]\n---\ncomet " + links + " [[Lamp]]\n"
+			open := "---\nid: open\ntitle: Open\nasset: general\nsensitivity: normal\nrelations:\n  uses: [Broken Moon, Cheese Ball, Lamp]\n---\ncomet " + links + " [[Lamp]]\n"
 			write("wiki/life/open.md", open)
 			write("wiki/life/windows.md", strings.ReplaceAll(strings.ReplaceAll(open, "open", "windows"), "\n", "\r\n"))
-			write("wiki/life/lamp.md", "---\nid: lamp\ntitle: Lamp\nsensitivity: normal\n---\nlight\n")
+			write("wiki/life/lamp.md", "---\nid: lamp\ntitle: Lamp\nasset: general\nsensitivity: normal\n---\nlight\n")
 			write("inbox/n1.md", "comet note "+links)
-			write("inbox/n1.md.meta.json", `{"sensitivity":"normal"}`)
+			write("inbox/n1.md.meta.json", `{"sensitivity":"normal","asset":"general"}`)
 
+			writeConfig(t, dir)
 			uc := usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{HivestashDBReader: repository.NewHivestashDBReader(dir),
 				SearchIndexRepository: repository.NewSearchIndexRepository()})
-			reader := entity.Agent{Scopes: []string{entity.ScopeCapture}}
+			reader := holding(entity.ScopeCapture)
 			clean := func(where, text string) {
 				t.Helper()
 				for _, n := range []string{"broken", "moon", "cheese", "01MADEUP", "secret"} {
@@ -92,11 +93,13 @@ func TestUnreadablePageIsHidden(t *testing.T) {
 					t.Error("read", n, err)
 				}
 			}
-			trusted := entity.Agent{Scopes: []string{entity.ScopeCapture, entity.ScopeSensitive}}
-			if _, err := uc.Read(trusted, "wiki/life/moon-file.md", ""); err != nil {
+			trusted := holding(entity.ScopeCapture, entity.ScopeSensitive)
+			// A file that cannot be parsed has no asset, so only the owner sees it.
+			parses := strings.Contains(page, "asset: general") && name != "never closed" && name != "title on two lines"
+			if _, err := uc.Read(trusted, "wiki/life/moon-file.md", ""); (err == nil) != parses {
 				t.Error("with permission:", err)
 			}
-			if p, err := uc.Read(trusted, "open", ""); err != nil || !strings.Contains(p.Text, "[[Broken Moon]]") {
+			if p, err := uc.Read(trusted, "open", ""); err != nil || strings.Contains(p.Text, "[[moon-file]]") != parses {
 				t.Error("with permission:", p.Text, err)
 			}
 
@@ -117,7 +120,7 @@ func TestUnreadablePageIsHidden(t *testing.T) {
 
 // A sensitive page can parse and still not say its names in a way that can be trusted.
 func TestDoubtfulNamesAreHidden(t *testing.T) {
-	const head = "---\nid: 01MADEUPMADEUPMADEUPMADEUP\ntitle: Dull\nsensitivity: sensitive\n"
+	const head = "---\nid: 01MADEUPMADEUPMADEUPMADEUP\ntitle: Dull\nasset: general\nsensitivity: sensitive\n"
 	for name, c := range map[string]struct{ file, page, link string }{
 		"misspelled field":    {"f.md", head + "Aliases: [Cheese Ball]\n---\nx\n", "Cheese Ball"},
 		"singular field":      {"f.md", head + "alias: Cheese Ball\n---\nx\n", "Cheese Ball"},
@@ -138,16 +141,17 @@ func TestDoubtfulNamesAreHidden(t *testing.T) {
 			os.MkdirAll(filepath.Join(dir, "wiki"), 0o700)
 			for file, text := range map[string]string{
 				c.file:    c.page,
-				"lamp.md": "---\nid: lamp\ntitle: Lamp\nsensitivity: normal\n---\nlight\n",
-				"open.md": "---\nid: open\ntitle: Open\nsensitivity: normal\nrelations:\n  uses: [\"" + c.link + "\", Lamp]\n---\ncomet [[" + c.link + "]] [[Lamp]]\n",
+				"lamp.md": "---\nid: lamp\ntitle: Lamp\nasset: general\nsensitivity: normal\n---\nlight\n",
+				"open.md": "---\nid: open\ntitle: Open\nasset: general\nsensitivity: normal\nrelations:\n  uses: [\"" + c.link + "\", Lamp]\n---\ncomet [[" + c.link + "]] [[Lamp]]\n",
 			} {
 				if err := os.WriteFile(filepath.Join(dir, "wiki", file), []byte(text), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
+			writeConfig(t, dir)
 			uc := usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{HivestashDBReader: repository.NewHivestashDBReader(dir),
 				SearchIndexRepository: repository.NewSearchIndexRepository()})
-			reader := entity.Agent{Scopes: []string{entity.ScopeCapture}}
+			reader := holding(entity.ScopeCapture)
 			p, err := uc.Read(reader, "open", "")
 			if err != nil {
 				t.Fatal(err)
@@ -168,16 +172,17 @@ func TestOnlyHiddenNamesAreHidden(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "wiki"), 0o700)
 	for name, text := range map[string]string{
-		"moon.md":  "---\nid: m1\ntitle: Moon\naliases: [Blue Moon Ledger]\nsensitivity: sensitive\n---\nx\n",
-		"moon2.md": "---\nid: m2\ntitle: Moon Base\nsensitivity: sensitive\n---\nx\n",
-		"open.md":  "---\nid: open\ntitle: Open\nsensitivity: normal\nrelations:\n  uses: [Blue Moon Ledger, Moon Base, Later]\n---\n[[Later]] [[Moon]]\n",
+		"moon.md":  "---\nid: m1\ntitle: Moon\naliases: [Blue Moon Ledger]\nasset: general\nsensitivity: sensitive\n---\nx\n",
+		"moon2.md": "---\nid: m2\ntitle: Moon Base\nasset: general\nsensitivity: sensitive\n---\nx\n",
+		"open.md":  "---\nid: open\ntitle: Open\nasset: general\nsensitivity: normal\nrelations:\n  uses: [Blue Moon Ledger, Moon Base, Later]\n---\n[[Later]] [[Moon]]\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, "wiki", name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	uc := usecase.NewKnowledgeUsecase(usecase.KnowledgeUsecaseConfig{HivestashDBReader: repository.NewHivestashDBReader(dir)})
-	p, err := uc.Read(entity.Agent{Scopes: []string{entity.ScopeCapture}}, "open", "")
+	writeConfig(t, dir)
+	p, err := uc.Read(holding(entity.ScopeCapture), "open", "")
 	if err != nil || !strings.Contains(p.Text, "uses: [hidden, hidden, Later]") || !strings.Contains(p.Text, "[[Later]] [[hidden]]") {
 		t.Error(err, p.Text)
 	}

@@ -29,7 +29,7 @@ func newLibrary(t *testing.T) *library {
 	signins := filepath.Join(t.TempDir(), "private.db")
 	srv := httptest.NewUnstartedServer(nil)
 	router, err := server.NewRouter(server.Config{BaseURL: "http://" + srv.Listener.Addr().String(), Password: password,
-		Database: signins, Tools: server.Tools(db, socket, "", approvals(db))})
+		Database: signins, Assets: assetsOf(db), Tools: server.Tools(db, socket, "", approvals(db))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,10 +87,10 @@ type reviewLine struct {
 }
 
 type reviewView struct {
-	ID, Name, Kind, From, Source, Works, Needs, Replaces, Token, Note string
-	Script, Sensitive                                                 bool
-	Changed                                                           int
-	Files                                                             []struct {
+	ID, Name, Kind, From, Source, Works, Needs, Replaces, Token, Note, Asset string
+	Script, Sensitive                                                        bool
+	Changed                                                                  int
+	Files                                                                    []struct {
 		Path, Status, Note string
 		Lines              []reviewLine
 	}
@@ -134,7 +134,7 @@ func (l *library) review(name string) (v reviewView) {
 
 func (l *library) approve(v reviewView, sensitive bool) int {
 	l.t.Helper()
-	return l.do("POST", "/skill/approve", fmt.Sprintf(`{"id":%q,"token":%q,"sensitive":%t}`, v.ID, v.Token, sensitive), nil)
+	return l.do("POST", "/skill/approve", fmt.Sprintf(`{"id":%q,"token":%q,"asset":"general","sensitive":%t}`, v.ID, v.Token, sensitive), nil)
 }
 
 func files(pairs ...string) []map[string]any {
