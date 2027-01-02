@@ -66,3 +66,14 @@ func pickAssets(known, picked []string) ([]string, bool) {
 	slices.Sort(out)
 	return slices.Compact(out), true
 }
+
+// generalFirst returns the assets for the owner to pick from: general, then the rest as config
+// lists them.
+func generalFirst(known []string) []string {
+	out := slices.Clone(known)
+	slices.SortStableFunc(out, func(a, b string) int {
+		rank := map[bool]int{true: 0, false: 1}
+		return rank[a == entity.AssetGeneral] - rank[b == entity.AssetGeneral]
+	})
+	return out
+}

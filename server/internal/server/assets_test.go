@@ -131,15 +131,11 @@ func (l *library) key(input string) map[string]any {
 func (l *library) signIn(grant string, sensitive bool, assets ...string) (string, map[string]any) {
 	l.t.Helper()
 	client := register(l.t, l.base, back)
-	form := url.Values{"password": {password}, "grant": {grant}, "asset": assets}
+	form := choice(grant, assets...)
 	if sensitive {
 		form.Set("sensitive", "yes")
 	}
-	res, err := noFollow.PostForm(l.base+"/authorize?"+query(l.base, client, back).Encode(), form)
-	if err != nil {
-		l.t.Fatal(err)
-	}
-	res.Body.Close()
+	res := consent(l.t, l.base+"/authorize?"+query(l.base, client, back).Encode(), password, form)
 	loc, _ := url.Parse(res.Header.Get("Location"))
 	status, out := token(l.t, l.base, url.Values{"grant_type": {"authorization_code"}, "client_id": {client},
 		"code": {loc.Query().Get("code")}, "redirect_uri": {back}, "code_verifier": {verifier}})
@@ -558,24 +554,18 @@ func TestSigningInNamesNoAsset(t *testing.T) {
 	}
 	res, err := http.Post(l.base+"/register", "application/json", strings.NewReader(`{"client_name":"x","redirect_uris":["`+back+`"]}`))
 	clean("register", res, err)
-	for what, pw := range map[string]string{"wrong password": "no", "right password": password} {
-		answer := func(asset string) string {
-			res, err := noFollow.PostForm(l.base+"/authorize?"+query(l.base, client, back).Encode(),
-				url.Values{"password": {pw}, "grant": {"read"}, "asset": {asset}})
-			return clean(what, res, err)
-		}
-		if a := answer("client_88"); strings.HasPrefix(a, "303") || pw != password && a != answer("client_2") {
-			t.Error(what, a)
-		}
+	answer := func(asset string) string {
+		res, err := noFollow.PostForm(l.base+"/authorize?"+query(l.base, client, back).Encode(),
+			url.Values{"password": {"no"}, "role": {"reader"}, "asset": {asset}})
+		return clean("wrong password", res, err)
+	}
+	if a := answer("client_88"); strings.HasPrefix(a, "303") || a != answer("client_2") {
+		t.Error("wrong password", a)
 	}
 	// An asset in the address, which the app writes, is not the owner's choice.
 	q := query(l.base, client, back)
 	q.Set("asset", "client_2")
-	res, err = noFollow.PostForm(l.base+"/authorize?"+q.Encode(), url.Values{"password": {password}, "grant": {"read"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
+	res = consent(t, l.base+"/authorize?"+q.Encode(), password, choice("read"))
 	loc, _ := url.Parse(res.Header.Get("Location"))
 	status, tok := token(t, l.base, url.Values{"grant_type": {"authorization_code"}, "client_id": {client},
 		"code": {loc.Query().Get("code")}, "redirect_uri": {back}, "code_verifier": {verifier}})

@@ -126,11 +126,7 @@ func TestReadOnlySignIn(t *testing.T) {
 	client := register(t, base, redirect)
 	q := query(base, client, redirect)
 	q.Set("scope", "read capture maintain save offline_access")
-	res, err := noFollow.PostForm(base+"/authorize?"+q.Encode(), url.Values{"password": {password}, "grant": {"read"}, "asset": {"general"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
+	res := consent(t, base+"/authorize?"+q.Encode(), password, choice("read", "general"))
 	loc, _ := url.Parse(res.Header.Get("Location"))
 	status, out := token(t, base, url.Values{"grant_type": {"authorization_code"}, "client_id": {client},
 		"code": {loc.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier}})
@@ -141,12 +137,7 @@ func TestReadOnlySignIn(t *testing.T) {
 
 	// An unknown permission approves nothing.
 	for _, grant := range []string{"admin", "Read", "read capture", ""} {
-		res, err := noFollow.PostForm(base+"/authorize?"+query(base, client, redirect).Encode(),
-			url.Values{"password": {password}, "grant": {grant}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Body.Close()
+		res := consent(t, base+"/authorize?"+query(base, client, redirect).Encode(), password, choice(grant))
 		if res.StatusCode != 400 || res.Header.Get("Location") != "" {
 			t.Errorf("approved %q: %d", grant, res.StatusCode)
 		}
@@ -256,12 +247,9 @@ func TestPublicReadOnlyNeverShowsSensitive(t *testing.T) {
 	defer srv.Close()
 	redirect := "https://agent.example/cb"
 	client := register(t, srv.URL, redirect)
-	res, err := noFollow.PostForm(srv.URL+"/authorize?"+query(address, client, redirect).Encode(),
-		url.Values{"password": {password}, "grant": {"read"}, "asset": {"general"}, "sensitive": {"yes"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
+	form := choice("read", "general")
+	form.Set("sensitive", "yes")
+	res := consent(t, srv.URL+"/authorize?"+query(address, client, redirect).Encode(), password, form)
 	loc, _ := url.Parse(res.Header.Get("Location"))
 	status, tok := token(t, srv.URL, url.Values{"grant_type": {"authorization_code"}, "client_id": {client},
 		"code": {loc.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier}})

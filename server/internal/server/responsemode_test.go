@@ -37,7 +37,7 @@ func TestDashboardSessionOnlyForQueryResponses(t *testing.T) {
 		if page := d.send(t, extra, session, map[string]string{"Sec-Fetch-Site": "none"}, nil); asksPassword(page) {
 			t.Error(name, "asks for the password")
 		}
-		if got := d.send(t, extra, session, sameOrigin(), grant()); got.code == "" {
+		if got := d.approve(t, extra, session, sameOrigin(), grant()); got.code == "" {
 			t.Error(name, "not approved:", got.status, got.body)
 		}
 	}
@@ -57,15 +57,14 @@ func TestDashboardSessionOnlyForQueryResponses(t *testing.T) {
 		for where, got := range map[string]answer{
 			"in the address": d.send(t, extra, session, sameOrigin(), grant()),
 			"in the body":    d.send(t, "", session, sameOrigin(), inBody),
+			"once shown":     d.approve(t, "", session, sameOrigin(), inBody),
 		} {
 			if got.status != 401 || !asksPassword(got) || got.header.Get("Location") != "" ||
 				strings.Contains(got.body, `name="code"`) {
 				t.Error(mode, where, "answered without the password:", got.status, got.header.Get("Location"))
 			}
 		}
-		form := grant()
-		form.Set("password", password)
-		got := d.send(t, extra, session, sameOrigin(), form)
+		got := d.typed(t, extra, session)
 		if mode == "fragment" {
 			to, _ := url.Parse(got.header.Get("Location"))
 			if !strings.Contains(to.Fragment, "code=") {

@@ -38,6 +38,9 @@ type Config struct {
 	// Nil, or a public address, always asks for the password.
 	Dashboard usecase.SessionUsecase
 
+	// Tickets ties the two steps of the consent page together. Nil makes the usual store.
+	Tickets usecase.TicketUsecase
+
 	// An optional client ID created by hand.
 	ClientID, ClientRedirect string
 
@@ -129,10 +132,13 @@ func NewRouter(c Config) (http.Handler, error) {
 			return nil, err
 		}
 	}
+	if c.Tickets == nil {
+		c.Tickets = usecase.NewConsentTickets()
+	}
 	metadata := oauth.NewMetadataHandler(c.BaseURL)
 	agents := oauth.NewAgentHandler(access)
 	consent := oauth.NewConsentHandler(oauth.ConsentHandlerConfig{BaseURL: c.BaseURL, Public: c.Public, Provider: provider,
-		OwnerUsecase: owner, AccessUsecase: access, ClientNames: sessions, Dashboard: c.Dashboard})
+		OwnerUsecase: owner, AccessUsecase: access, ClientNames: sessions, Dashboard: c.Dashboard, Tickets: c.Tickets})
 	tokens := oauth.NewTokenHandler(oauth.TokenHandlerConfig{BaseURL: c.BaseURL, Provider: provider,
 		AccessUsecase: access, ClientNames: sessions})
 

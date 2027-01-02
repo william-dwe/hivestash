@@ -36,15 +36,11 @@ func agent(t *testing.T, base, grant string, sensitive bool) (string, map[string
 	t.Helper()
 	redirect := "https://agent.example/cb"
 	client := register(t, base, redirect)
-	form := url.Values{"password": {password}, "grant": {grant}, "asset": {"general"}}
+	form := choice(grant, "general")
 	if sensitive {
 		form.Set("sensitive", "yes")
 	}
-	res, err := noFollow.PostForm(base+"/authorize?"+query(base, client, redirect).Encode(), form)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
+	res := consent(t, base+"/authorize?"+query(base, client, redirect).Encode(), password, form)
 	loc, _ := url.Parse(res.Header.Get("Location"))
 	status, out := token(t, base, url.Values{"grant_type": {"authorization_code"}, "client_id": {client},
 		"code": {loc.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier}})
