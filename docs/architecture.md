@@ -16,7 +16,8 @@ layer that matches its job.
 
 - A repository, client or usecase is an interface with an `...Impl` struct and a constructor. Larger ones
   take a `Config` struct.
-- Permission checks live in `usecase`, never only in a handler.
+- Permission checks live in `usecase`, never only in a handler. Whether an agent may see something is
+  decided by `maySee` in `assets.go` and nowhere else.
 - `vault` (the `hivestash-db` schema, validator and ingest) and `secrets` are libraries used by
   the CLI, `repository` and `usecase`.
 - The router is the standard library's, so there is no web framework dependency.

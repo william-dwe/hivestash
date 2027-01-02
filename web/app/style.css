@@ -158,6 +158,7 @@ hr { width: 100%; margin: .25rem 0; border: 0; border-top: 1px solid var(--borde
 .combo-list { position: absolute; z-index: 2; inset: 100% 0 auto; max-height: 11.5rem; overflow: auto; margin: .3rem 0 0; padding: .3rem; list-style: none;
   border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 14px 34px -14px rgb(15 23 42 / .5); }
 .access p.combo-list { margin: .3rem 0 0; padding: .6rem .9rem; }
+.move .combo-list { position: static; box-shadow: none; } /* the popup is too small for it to cover anything */
 .combo-list li { display: flex; justify-content: space-between; gap: .5rem; padding: .45rem .6rem; border-radius: 9px; overflow-wrap: anywhere; cursor: pointer; }
 .combo-list li:hover { background: var(--hover); }
 .combo-list li.active { background: color-mix(in srgb, var(--brand) 16%, transparent); outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -363,7 +364,7 @@ td.do { text-align: right; }
   .only-phone { display: inline-flex; }
   .not-phone { display: none; }
   .assign-bar { top: 5rem; }
-  .assign-bar .select { flex: 1; }
+  .assign-bar .select { flex: 1 1 8rem; min-width: 8rem; }
   .holds { flex-basis: 100%; padding-left: 0; }
   /* One sheet at the bottom with every column. */
   .filter-pop { inset: auto .75rem .75rem; width: auto; max-width: none; max-height: calc(100dvh - 1.5rem); border-radius: 22px; }

@@ -99,6 +99,7 @@ labels: []                       # optional, lowercase words
 verification_status: unverified  # unverified | verified
 visibility: private              # private | public
 sensitivity: normal              # normal | sensitive
+asset: general                   # one of the assets listed in config
 updated:
 verified_at:
 verified_by:                     # me
@@ -113,13 +114,20 @@ Any page type may use `status`. Only entity pages use `subtype`.
 
 Each user lists their own domains in the `hivestash-db` config. Mine are `data-eng`, `projects`, `life` and `hobbies`. The validator rejects a domain that is not listed. Renaming or removing one needs my approval, and its pages must move to another domain in the same change.
 
+Every page, inbox note, raw item and skill belongs to exactly one **asset**: `general`, or the name of one client. The `hivestash-db` config lists them, for example `"assets": ["general", "client_1"]`. `general` is the only reserved name. The asset of a page is in its `asset` field, that of a note or raw item in the metadata file beside it, and that of a skill in my list of approved skills.
+
+- An item whose asset is missing, unknown or in doubt is seen only by me. That includes a raw item captured under different assets.
+- A page may cite raw items of its own asset and of `general`. A page that cites anything else is an error for the validator, and only I see it. A missing asset is a warning; a name that is not in config is an error.
+- `index.md` lists only normal pages in `general`.
+- If config cannot be read or lists no assets, no agent sees anything.
+
 Labels are free-form and optional, for example `[sqlite, backup]`. They help with search and do not replace the domain, type or links. The validator rejects labels that are not lowercase.
 
 Id rules:
 
 - **Pages** get a random permanent id (ULID). A SHA-256 of the page would change with every edit and break links.
 - **Raw items** use the SHA-256 of their original content, which never changes. Citations show the first 16 characters, and the validator checks that they match exactly one item.
-- Each raw item has a small metadata file beside it for source, author, date and sensitivity. It stays outside the hash, so sensitivity can be raised later without changing the id. If the same content is captured twice, both captures are listed there and the stricter sensitivity applies.
+- Each raw item has a small metadata file beside it for source, author, date, sensitivity and asset. It stays outside the hash, so these can be changed later without changing the id. If the same content is captured twice, both captures are listed there and the stricter sensitivity applies.
 
 Page types:
 
@@ -199,7 +207,7 @@ Whoever sets up Hivestash chooses how it can be reached. Access mode is separate
 ## Sign-in
 
 - Hivestash runs its own OAuth 2.1 login. There is no separate login service and one owner account.
-- I connect an agent, sign in on a Hivestash page, choose its scope, and approve it. I can revoke each agent separately. On the private address, a current sign-in to the web app stands in for the password, but only for an app on my own computer (see [web.md](web.md)).
+- I connect an agent, sign in on a Hivestash page, choose its roles and assets, and approve it. The password comes first, on its own step, so that nobody else learns an asset's name. I can revoke each agent separately. On the private address, a current sign-in to the web app stands in for the password, but only for an app on my own computer (see [web.md](web.md)).
 - Support client ID metadata documents, dynamic registration and client IDs created by hand, so that Claude, ChatGPT, Claude Code and Codex can each connect.
 - Require PKCE with S256. Tie each token to the server address, rotate refresh tokens, and store tokens and the owner password only as hashes.
 - Limit failed logins.
@@ -209,27 +217,34 @@ Whoever sets up Hivestash chooses how it can be reached. Access mode is separate
 
 | Tool | Purpose | Scope |
 | --- | --- | --- |
-| `get_rules` | Return the generic rules combined with my `AGENTS.md` | read |
+| `get_rules` | Return the generic rules combined with my `AGENTS.md`, and the assets the agent holds | read |
 | `search` | Search the wiki and unprocessed inbox, filtered by domain, type, labels, status and verification status | read |
 | `read_page` | Return a page or section with metadata, links and version | read |
 | `get_history` | Show what changed and when | read |
-| `capture` | Save a note to the inbox with source, author, time and sensitivity | save |
+| `capture` | Save a note to the inbox with source, author, time, sensitivity and asset | save |
 | `report_conflict` | Record clashing claims | capture |
 | `list_inbox` | List unprocessed items | maintain |
 | `propose_change` | Submit edits for lane checking | maintain |
 | `list_skills`, `get_skill` | Find and fetch approved skills (phase 6) | read |
 | `propose_skill` | Propose a skill for me to approve (phase 6) | read and write |
 
-Scopes:
+Each agent, whether a key or a sign-in, holds a list of **roles** and a list of **assets**:
 
-- `read` is read-only: it can get the rules, search and read, and cannot add notes.
-- `save` can only add notes and cannot read anything.
-- `capture` is read and write: it includes `save` and `read`. `maintain` includes all of them.
+- `reader` gets the rules, searches and reads. `writer` adds notes. An agent may hold both, and proposing a skill needs both.
+- An agent sees an item only if it holds the item's asset, and the item is not sensitive or the agent may see sensitive items. One check decides this for every tool.
+- An agent without assets can do nothing: every tool refuses, `get_rules` too, and says that the owner has to set its assets. That is how every key and sign-in from before there were assets starts.
+- A writer saves straight into any asset it holds. With one asset it need not say which; with several it must. An asset it does not hold is refused in the same words whether it exists or not.
+- A link or relation to something the agent may not see looks the same as one to nothing.
+
+Sign-ins keep using OAuth scopes, which stand for the roles. Assets are never in a scope, because scopes are shown to clients:
+
+- `read` is the role reader, and `save` the role writer.
+- `capture` is both. `maintain` includes all of them.
 - A connection or key holds one of these. An unknown one is refused.
-- Renewing a sign-in never adds to it. The owner can change a key between them, from its next request on. To change a signed-in app, revoke it and connect it again.
+- Renewing a sign-in never adds to it. The owner can change a key's roles and assets, from its next request on. To change a signed-in app, revoke it and connect it again.
 - Seeing sensitive pages is a separate permission, off by default.
 
-There are no tools for approving, verifying, publishing or deleting. I do those in the admin panel.
+There are no tools for approving, verifying, publishing, deleting or moving something to another asset. I do those in the admin panel.
 
 **Capture:**
 
@@ -277,7 +292,7 @@ For this version, by my decision, approving a skill uses the dashboard sign-in i
 - Deliver first with a command that copies approved, version-pinned skills into each agent’s local skill folder, such as `~/.claude/skills` and `~/.agents/skills`.
 - The command checks each skill’s hash, replaces local edits and removes withdrawn skills.
 - Add the `list_skills` and `get_skill` tools for agents without local skill folders. Adopt the MCP Skills extension once my agents support it.
-- Every new or changed skill, including scripts, needs my approval. Agents may propose skills but never approve or install them.
+- Every new or changed skill, including scripts, needs my approval, and I choose its asset when I approve it. Agents may propose skills but never approve or install them.
 - Keep secrets out, review third-party skills like code, and record the agents, operating systems and tools each skill needs.
 
 ## Publishing

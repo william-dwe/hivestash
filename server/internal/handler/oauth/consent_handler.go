@@ -124,7 +124,7 @@ p.options{padding:.6rem .9rem}
 </fieldset>
 <fieldset>
 <legend>Assets</legend>
-<p class="sub">{{if .Assets}}Whose notes the agent works with. Without one it finds nothing.{{else}}The config of your hivestash-db lists no assets, so the agent will find nothing.{{end}}</p>
+<p class="sub">{{if .Assets}}Whose notes the agent works with. Without one it can do nothing.{{else}}The config of your hivestash-db lists no assets, so the agent can do nothing.{{end}}</p>
 {{if .Assets}}<div id="asset-list">
 {{range .Assets}}<label class="check"><input type="checkbox" name="asset" value="{{.Name}}"{{if .On}} checked{{end}}><span>{{.Name}}</span></label>
 {{end}}</div>{{end}}

@@ -26,8 +26,8 @@ export default function AccessFields({ assets, value, onChange }: { assets: stri
       <fieldset>
         <legend>Assets</legend>
         <p className="muted">
-          {assets.length > 0 ? "Whose notes the agent works with. Without one it finds nothing."
-            : "The config of your hivestash-db lists no assets, so the agent will find nothing."}
+          {assets.length > 0 ? "Whose notes the agent works with. Without one it can do nothing."
+            : "The config of your hivestash-db lists no assets, so the agent can do nothing."}
         </p>
         {assets.length > 0 && <AssetPicker assets={assets} chosen={value.assets} onChange={(chosen) => onChange({ ...value, assets: chosen })} />}
       </fieldset>

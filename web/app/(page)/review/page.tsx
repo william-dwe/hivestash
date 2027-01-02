@@ -3,7 +3,7 @@ import { Feedback } from "@/app/component/ui/feedback";
 import { api, listAssets, type Unassigned } from "@/lib";
 import Unsorted from "./unsorted";
 
-// What waits for a decision of the owner, one card for each kind.
+// Where the owner sorts what has no asset.
 export default async function Review() {
   const items = (await api<Unassigned[]>("/unassigned")) ?? [];
   return (

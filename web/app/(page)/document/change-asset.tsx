@@ -62,7 +62,7 @@ function MoveForm({ item, asset, onBusy, onClose }: { item: Movable; asset?: str
   }
 
   return (
-    <form className="stack access" onSubmit={save} aria-busy={busy}>
+    <form className="stack access move" onSubmit={save} aria-busy={busy}>
       <div>
         <h3>Change asset</h3>
         <p className="muted">{asset ? `It belongs to ${asset} now.` : "It has no asset yet, so only you see it."}</p>
