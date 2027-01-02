@@ -25,12 +25,14 @@ func (n *notes) SkillFolder(context.Context, string) (string, []entity.Committed
 func (n *notes) WriteSkill(context.Context, string, []entity.SkillFile, string) error {
 	return nil
 }
-func (n *notes) MaxBytes() (int64, error)                                      { return 100, nil }
-func (n *notes) Assets() []string                                              { return []string{"general"} }
-func (n *notes) Close() error                                                  { return nil }
-func (n *notes) Recover(context.Context) error                                 { return nil }
-func (n *notes) Leftover(entity.Submission) (string, string)                   { return "", "" }
-func (n *notes) Find(context.Context, string, string) (string, error)          { return n.found, nil }
+func (n *notes) MaxBytes() (int64, error)                             { return 100, nil }
+func (n *notes) Assets() []string                                     { return []string{"general"} }
+func (n *notes) Close() error                                         { return nil }
+func (n *notes) Recover(context.Context) error                        { return nil }
+func (n *notes) Leftover(entity.Submission) (string, string)          { return "", "" }
+func (n *notes) Find(context.Context, string, string) (string, error) { return n.found, nil }
+func (n *notes) Assign(context.Context, entity.AssetChange) error     { return nil }
+
 func (n *notes) Push(context.Context) error                                    { return nil }
 func (n *notes) Docs() ([]entity.Document, error)                              { return nil, nil }
 func (n *notes) Rewrite(context.Context, string, string, string, string) error { return n.err }
@@ -99,7 +101,8 @@ type committer struct {
 
 func (*committer) Verify(context.Context, string, string, bool) error { return nil }
 
-func (c *committer) Skill(context.Context, entity.SkillChange) error { return c.err }
+func (c *committer) Assign(context.Context, entity.AssetChange) error { return c.err }
+func (c *committer) Skill(context.Context, entity.SkillChange) error  { return c.err }
 func (c *committer) Save(_ context.Context, sub entity.Submission) (string, error) {
 	c.got = sub
 	return "id", c.err

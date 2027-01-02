@@ -71,6 +71,25 @@ func (h *CommitHandler) Verify(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Assign gives pages, notes and originals an asset.
+func (h *CommitHandler) Assign(w http.ResponseWriter, r *http.Request) {
+	var in entity.AssetChange
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&in) != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	err := h.commit.Assign(r.Context(), in)
+	switch {
+	case errors.Is(err, errorlist.ErrChanged):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, errorlist.ErrRefused):
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+	case err != nil:
+		log.Print(err)
+		http.Error(w, "could not save", http.StatusInternalServerError)
+	}
+}
+
 // Skill commits or deletes a skill.
 func (h *CommitHandler) Skill(w http.ResponseWriter, r *http.Request) {
 	var in entity.SkillChange

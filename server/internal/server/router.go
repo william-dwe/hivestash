@@ -193,6 +193,7 @@ func NewCommitterRouter(notes repository.HivestashDBWriter, push bool, alertURL 
 	mux.HandleFunc("POST /capture", h.Save)
 	mux.HandleFunc("POST /verify", h.Verify)
 	mux.HandleFunc("POST /skill", h.Skill)
+	mux.HandleFunc("POST /assign", h.Assign)
 	return mux
 }
 
@@ -225,6 +226,11 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 		SkillProposalRepository: repository.NewSkillProposalRepository(proposals),
 		CommitterClient:         client.NewCommitterClient(c.Socket),
 	}))
+	assets := adminpanel.NewAssetHandler(usecase.NewAssetPanelUsecase(usecase.AssetPanelUsecaseConfig{
+		HivestashDBReader:       reader,
+		SkillApprovalRepository: approvals,
+		CommitterClient:         client.NewCommitterClient(c.Socket),
+	}))
 	panel := usecase.NewAdminPanelUsecase(usecase.AdminPanelUsecaseConfig{
 		SkillApprovalRepository: approvals,
 		OwnerUsecase:            owner,
@@ -252,6 +258,9 @@ func NewAdminPanelRouter(c AdminPanelConfig) (http.Handler, error) {
 	mux.HandleFunc("POST /skill/approve", sessions.SignedIn(skills.Approve))
 	mux.HandleFunc("POST /skill/reject", sessions.SignedIn(skills.Reject))
 	mux.HandleFunc("POST /skill/remove", sessions.SignedIn(skills.Remove))
+	mux.HandleFunc("GET /assets", sessions.SignedIn(assets.Assets))
+	mux.HandleFunc("GET /unassigned", sessions.SignedIn(assets.Unassigned))
+	mux.HandleFunc("POST /assign", sessions.SignedIn(assets.Assign))
 	mux.HandleFunc("GET /endpoint", sessions.SignedIn(agents.Endpoint(c.URL)))
 	return mux, nil
 }

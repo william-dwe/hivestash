@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/william-dwe/hivestash/server/internal/entity"
+	"github.com/william-dwe/hivestash/server/internal/errorlist"
 	"github.com/william-dwe/hivestash/server/internal/vault"
 )
 
@@ -29,6 +30,8 @@ type HivestashDBReader interface {
 	OwnRules() (string, error) // the owner's AGENTS.md, or ""
 	MaxBytes() (int64, error)  // the most one note may hold
 	Assets() []string          // the assets its config lists; none if that cannot be read
+	// Unassigned returns the pages, notes and originals without a valid asset.
+	Unassigned() ([]entity.Unassigned, error)
 }
 
 type hivestashDBReaderImpl struct{ dir string }
@@ -43,6 +46,10 @@ func (r hivestashDBReaderImpl) Raw() ([]entity.Document, error) { return vault.R
 func (r hivestashDBReaderImpl) MaxBytes() (int64, error) { return maxBytes(r.dir) }
 
 func (r hivestashDBReaderImpl) Assets() []string { return vault.Assets(r.dir) }
+
+func (r hivestashDBReaderImpl) Unassigned() ([]entity.Unassigned, error) {
+	return vault.Unassigned(r.dir)
+}
 
 func (r hivestashDBReaderImpl) OwnRules() (string, error) {
 	// Every reading agent is shown this, so a link leading out of the database is not followed.
@@ -78,6 +85,9 @@ type HivestashDBWriter interface {
 	// Rewrite commits new text for a page that Docs listed, or returns ErrChanged if the page no
 	// longer has the version given. The page changes once committed.
 	Rewrite(ctx context.Context, path, version, text, message string) error
+	// Assign gives pages, notes and originals an asset in one commit: all of them or, with the
+	// reason, none. It returns ErrChanged if one is not as it was shown.
+	Assign(ctx context.Context, change entity.AssetChange) error
 	// SkillFolder is the reader's: the committer checks what it is about to replace.
 	SkillFolder(ctx context.Context, name string) (id string, files []entity.CommittedFile, err error)
 	// WriteSkill makes skills/<name>/ hold exactly these files, in one commit. No files
@@ -277,6 +287,21 @@ func (r hivestashDBWriterImpl) Docs() ([]entity.Document, error) { return vault.
 
 func (r hivestashDBWriterImpl) Rewrite(ctx context.Context, path, version, text, message string) error {
 	return r.commit(ctx, message, newFile{path: path, base: version, text: text})
+}
+
+func (r hivestashDBWriterImpl) Assign(ctx context.Context, change entity.AssetChange) error {
+	edits, err := vault.Assign(r.dir, change)
+	if errors.Is(err, vault.ErrStale) {
+		return errorlist.ErrChanged
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", errorlist.ErrRefused, err)
+	}
+	files := make([]newFile, len(edits))
+	for i, e := range edits {
+		files[i] = newFile{path: e.Path, base: e.Base, text: e.Text}
+	}
+	return r.commit(ctx, fmt.Sprintf("assign %d to %s", len(files), change.Asset), files...)
 }
 
 func (r hivestashDBWriterImpl) Push(ctx context.Context) error {

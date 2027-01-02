@@ -2,6 +2,7 @@ package vault
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -54,7 +55,9 @@ func Add(dir, file string, c Capture) (string, error) {
 		} else if c.Sensitivity == "" {
 			c.Sensitivity = saved.Sensitivity
 		}
-		c.Source, c.Author, c.Date, c.RequestKey = saved.Source, saved.Author, saved.Date, saved.RequestKey
+		// A file put there by hand, which the owner then gave an asset, has only that.
+		c.Source, c.Author, c.Date = cmp.Or(saved.Source, c.Source), cmp.Or(saved.Author, c.Author), cmp.Or(saved.Date, c.Date)
+		c.RequestKey = saved.RequestKey
 		c.Asset = saved.Asset // also when it has none: only the owner gives an asset
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err

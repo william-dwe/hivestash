@@ -18,6 +18,7 @@ import (
 type library struct {
 	t                       *testing.T
 	db, base, session       string
+	socket                  string
 	panel                   http.Handler
 	writer, reader, trusted map[string]any // read and write; read; read with sensitive
 	stop                    func()         // stops the committer
@@ -41,7 +42,7 @@ func newLibrary(t *testing.T) *library {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := &library{t: t, db: db, base: srv.URL, panel: panel, stop: func() { os.Remove(socket) }}
+	l := &library{t: t, db: db, socket: socket, base: srv.URL, panel: panel, stop: func() { os.Remove(socket) }}
 	_, l.writer = agent(t, srv.URL, "capture", false)
 	_, l.reader = agent(t, srv.URL, "read", false)
 	_, l.trusted = agent(t, srv.URL, "read", true)
