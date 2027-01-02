@@ -129,7 +129,7 @@ Page types:
 - **project:** ongoing work with a `status`. The goal is written in the page under a Goal heading, not as metadata.
 - **decision:** a choice, its reasons and rejected options
 - **synthesis:** an overview or comparison across pages
-- **preference:** lasting fact about how owner wants things done
+- **preference:** a lasting fact about how the owner wants things done
 - **log:** what happened at a particular time (not the same as `log.md`)
 
 Use plain `[[links]]` by default. Typed relations, read as this page to target: `uses`, `part_of`, `depends_on`, `implements`, `supersedes`, `contradicts`.
