@@ -79,6 +79,15 @@ func TestValidPageAndIndex(t *testing.T) {
 	}
 }
 
+func TestPreferencePageValidates(t *testing.T) {
+	dir := newDB(t)
+	text := strings.Replace(page(add(t, dir, "note", "normal")), "type: concept", "type: preference", 1)
+	write(t, filepath.Join(dir, "wiki/projects/example.md"), text)
+	if e := errs(t, dir); e != "" {
+		t.Fatal(e)
+	}
+}
+
 func TestRejects(t *testing.T) {
 	cases := map[string]struct{ old, new, want string }{
 		"type":        {"type: concept", "type: idea", "is not one of"},

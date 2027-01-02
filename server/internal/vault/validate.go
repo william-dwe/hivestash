@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	types     = []string{"source", "concept", "entity", "project", "decision", "synthesis", "log"}
+	types     = []string{"source", "concept", "entity", "project", "decision", "preference", "synthesis", "log"}
 	subtypes  = []string{"person", "organization", "tool", "product"}
 	statuses  = []string{"draft", "active", "paused", "done", "superseded", "archived"}
 	relations = []string{"uses", "part_of", "depends_on", "implements", "supersedes", "contradicts"}

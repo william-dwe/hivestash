@@ -19,12 +19,18 @@ func TestEarlierRulesAreNoAdditions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	old5b, err := os.ReadFile("testdata/agents-5b0712a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		own   string
 		added bool
 	}{
 		"earlier":         {string(old), false},
 		"earlier, CRLF":   {strings.ReplaceAll(string(old), "\n", "\r\n"), false},
+		"5b0712a":         {string(old5b), false},
+		"5b0712a, CRLF":   {strings.ReplaceAll(string(old5b), "\n", "\r\n"), false},
 		"current":         {templates.Agents, false},
 		"earlier, edited": {string(old) + "Write in French.\n", true},
 		"the owner's own": {"Write in French.\n", true},
